@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UNIZIK / Ifite Awka Student Accommodation Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+          NAU
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+            Accommodation Booking Prototype
+          </h1>
+          <p class="text-xs text-slate-500">
+            Interactive Browser Prototype • Simulated Django/SQLite Workflow
+          </p>
+        </div>
+      </div>
+
+      <!-- Role Switcher & Session Badge -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <span class="text-xs font-medium text-slate-500">Active Role:</span>
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200" id="roleSwitcher">
+          <button type="button" data-role="student" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+            Student
+          </button>
+          <button type="button" data-role="manager" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+            Hostel Manager
+          </button>
+          <button type="button" data-role="admin" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+            Administrator
+          </button>
+        </div>
+        <button
+          type="button"
+          id="resetDemoBtn"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-100 transition"
+          title="Reset rooms, bookings, and logs to initial state"
+        >
+          Reset Demo
+        </button>
+      </div>
+    </div>
+
+    <!-- Primary Tab Navigation -->
+    <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 sm:gap-2 overflow-x-auto border-t border-slate-100 pt-2 pb-2" aria-label="Primary Views">
+      <button type="button" data-tab="search" class="main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+        1. Room Search &amp; Booking
+      </button>
+      <button type="button" data-tab="account" class="main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+        2. Student Account &amp; Receipts
+      </button>
+      <button type="button" data-tab="manager" class="main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+        3. Hostel Manager Dashboard
+      </button>
+      <button type="button" data-tab="admin" class="main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+        4. Administrator Console
+      </button>
+    </nav>
+  </header>
+
+  <!-- Toast / Status Notification Banner -->
+  <div id="toastBanner" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 mt-4 no-print">
+    <div id="toastInner" class="rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 border shadow-sm">
+      <span id="toastMessage"></span>
+      <button type="button" id="closeToastBtn" class="text-xs font-bold opacity-75 hover:opacity-100 px-2 py-1">✕</button>
+    </div>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ==================== TAB 1: ROOM SEARCH & BOOKING ==================== -->
+    <section id="tab-search" class="tab-panel space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Find Verified Student Accommodation</h2>
+            <p class="text-sm text-slate-600">
+              Filter rooms around <span class="font-medium text-slate-800">Ifite</span>, <span class="font-medium text-slate-800">Amansea</span>, and <span class="font-medium text-slate-800">Tempsite</span>. Only approved hostels appear in search results.
+            </p>
+          </div>
+          <div class="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl px-3 py-2 font-medium">
+            Signed in as: <span id="currentUserBadge" class="font-bold"></span>
+          </div>
+        </div>
+
+        <!-- Filters Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+          <!-- Location Filter -->
+          <div>
+            <label for="filterLocation" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Location Zone
+            </label>
+            <select id="filterLocation" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+              <option value="ALL">All Locations (Ifite, Amansea, Tempsite)</option>
+              <option value="Ifite">Ifite (Unizik Axis)</option>
+              <option value="Amansea">Amansea</option>
+              <option value="Tempsite">Tempsite</option>
+            </select>
+          </div>
+
+          <!-- Max Price Filter -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="filterMaxPriceSlider" class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                Max Annual Rent (₦)
+              </label>
+              <span id="priceDisplayLabel" class="text-xs font-bold text-emerald-700">₦350,000</span>
+            </div>
+            <input
+              id="filterMaxPriceSlider"
+              type="range"
+              min="80000"
+              max="500000"
+              step="10000"
+              value="350000"
+              class="w-full accent-emerald-700 cursor-pointer"
+            />
+            <input
+              id="filterMaxPriceInput"
+              type="number"
+              min="50000"
+              max="1000000"
+              step="5000"
+              value="350000"
+              class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              aria-label="Exact maximum annual rent in Naira"
+            />
+          </div>
+
+          <!-- Status Filter -->
+          <div>
+            <label for="filterStatus" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Room Status
+            </label>
+            <select id="filterStatus" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+              <option value="ALL">All Statuses</option>
+              <option value="Available">Available Only</option>
+              <option value="Reserved">Temporarily Locked / Reserved</option>
+              <option value="Booked">Booked</option>
+            </select>
+          </div>
+
+          <!-- Amenity Checkboxes -->
+          <div>
+            <span class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Required Amenities
+            </span>
+            <div class="flex flex-wrap gap-2">
+              <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-2 rounded-xl cursor-pointer select-none">
+                <input type="checkbox" class="amenity-cb rounded accent-emerald-700" value="Steady Water" />
+                <span>Steady Water</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-2 rounded-xl cursor-pointer select-none">
+                <input type="checkbox" class="amenity-cb rounded accent-emerald-700" value="24/7 Security" />
+                <span>24/7 Security</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-2 rounded-xl cursor-pointer select-none">
+                <input type="checkbox" class="amenity-cb rounded accent-emerald-700" value="Generator/Solar" />
+                <span>Generator/Solar</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-2 rounded-xl cursor-pointer select-none">
+                <input type="checkbox" class="amenity-cb rounded accent-emerald-700" value="Tiled Floor" />
+                <span>Tiled Floor</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Count & Concurrency Testing Tip -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+        <div>Showing <span id="roomCountLabel" class="font-bold text-slate-900">0</span> matching rooms</div>
+        <div class="text-xs text-slate-500">
+          Tip: Book an <span class="font-semibold text-emerald-700">Available</span> room to lock it, then try booking it again to test double-allocation prevention.
+        </div>
+      </div>
+
+      <!-- Room Cards Grid -->
+      <div id="roomsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+
+    <!-- ==================== TAB 2: STUDENT ACCOUNT & RECEIPTS ==================== -->
+    <section id="tab-account" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Login & Registration Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 class="text-lg font-bold text-slate-900">Student Account Portal</h2>
+            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+              <button type="button" id="authModeLogin" class="auth-mode-btn px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm">
+                Login
+              </button>
+              <button type="button" id="authModeRegister" class="auth-mode-btn px-2.5 py-1 rounded-md font-semibold text-slate-600">
+                Register
+              </button>
+            </div>
+          </div>
+
+          <!-- Login Form -->
+          <form id="studentLoginForm" class="space-y-3">
+            <div>
+              <label for="loginEmail" class="block text-xs font-semibold text-slate-700 mb-1">Student / Demo Email</label>
+              <input id="loginEmail" type="email" required value="chidi.okafor@stu.unizik.edu.ng" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="loginPassword" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+              <input id="loginPassword" type="password" required value="password123" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition">
+              Sign In as Student
+            </button>
+            <div class="text-xs text-slate-500 bg-slate-50 rounded-xl p-3 border border-slate-200">
+              <p class="font-semibold text-slate-700 mb-1">Preloaded Student Accounts:</p>
+              <p>• <span class="font-mono">chidi.okafor@stu.unizik.edu.ng</span> (Chidi Okafor)</p>
+              <p>• <span class="font-mono">adaeze.nwosu@stu.unizik.edu.ng</span> (Adaeze Nwosu)</p>
+            </div>
+          </form>
+
+          <!-- Register Form -->
+          <form id="studentRegisterForm" class="space-y-3 hidden">
+            <div>
+              <label for="regName" class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+              <input id="regName" type="text" required placeholder="e.g., Emeka Eze" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="regRegNo" class="block text-xs font-semibold text-slate-700 mb-1">UNIZIK Reg / Matric No.</label>
+              <input id="regRegNo" type="text" required placeholder="e.g., 2024934101" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="regEmail" class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+              <input id="regEmail" type="email" required placeholder="emeka.eze@stu.unizik.edu.ng" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="regPhone" class="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
+              <input id="regPhone" type="tel" required placeholder="0803 555 0192" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition">
+              Create Student Account
+            </button>
+          </form>
+        </div>
+
+        <!-- My Bookings & Payment Verification -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">My Room Bookings &amp; Payment Verification</h2>
+              <p class="text-xs text-slate-500">Complete simulated payment reference verification to generate an official digital receipt.</p>
+            </div>
+            <span id="studentSessionSummary" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700"></span>
+          </div>
+
+          <div id="studentBookingsList" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- Digital Receipt Viewer Card -->
+      <div id="receiptCardContainer" class="hidden bg-white rounded-2xl border-2 border-emerald-700/30 p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-4">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Digital Allocation &amp; Payment Receipt</span>
+            <h3 class="text-xl font-bold text-slate-900 mt-0.5">UNIZIK Off-Campus Accommodation Booking Slip</h3>
+          </div>
+          <div class="flex gap-2 no-print">
+            <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+              Print / Save Receipt
+            </button>
+            <button type="button" id="closeReceiptBtn" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold transition">
+              Close
+            </button>
+          </div>
+        </div>
+        <div id="receiptContent" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: HOSTEL MANAGER DASHBOARD ==================== -->
+    <section id="tab-manager" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Add Room / Hostel Form -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h2 class="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3">Add Hostel / Room Listing</h2>
+          <form id="managerAddRoomForm" class="space-y-3">
+            <div>
+              <label for="mgrHostelSelect" class="block text-xs font-semibold text-slate-700 mb-1">Existing Hostel</label>
+              <select id="mgrHostelSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"></select>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input type="checkbox" id="mgrCreateNewHostel" class="rounded accent-emerald-700" />
+                <span>Create a New Hostel Instead</span>
+              </label>
+              <div id="newHostelFields" class="hidden space-y-2 pt-1">
+                <input id="newHostelName" type="text" placeholder="Hostel Name (e.g., Grace Lodge)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs" />
+                <select id="newHostelLocation" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs">
+                  <option value="Ifite">Ifite</option>
+                  <option value="Amansea">Amansea</option>
+                  <option value="Tempsite">Tempsite</option>
+                </select>
+                <input id="newHostelAddress" type="text" placeholder="Street Address (e.g., Aroma Junction Road, Ifite)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="mgrRoomNumber" class="block text-xs font-semibold text-slate-700 mb-1">Room No.</label>
+                <input id="mgrRoomNumber" type="text" required placeholder="e.g., RM-204" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label for="mgrRoomType" class="block text-xs font-semibold text-slate-700 mb-1">Room Type</label>
+                <select id="mgrRoomType" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+                  <option value="Single Self-Contain">Single Self-Contain</option>
+                  <option value="2-Bed Shared">2-Bed Shared</option>
+                  <option value="Single Room & Parlour">Single Room &amp; Parlour</option>
+                  <option value="4-Bed Student Lodge">4-Bed Student Lodge</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="mgrRentAmount" class="block text-xs font-semibold text-slate-700 mb-1">Annual Rent (₦)</label>
+              <input id="mgrRentAmount" type="number" required min="50000" max="1500000" step="5000" value="180000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+
+            <div>
+              <span class="block text-xs font-semibold text-slate-700 mb-1">Amenities</span>
+              <div class="flex flex-wrap gap-2">
+                <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 px-2.5 py-1.5 rounded-lg cursor-pointer">
+                  <input type="checkbox" class="mgr-amenity rounded accent-emerald-700" value="Steady Water" checked />
+                  <span>Steady Water</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 px-2.5 py-1.5 rounded-lg cursor-pointer">
+                  <input type="checkbox" class="mgr-amenity rounded accent-emerald-700" value="24/7 Security" checked />
+                  <span>24/7 Security</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 px-2.5 py-1.5 rounded-lg cursor-pointer">
+                  <input type="checkbox" class="mgr-amenity rounded accent-emerald-700" value="Generator/Solar" />
+                  <span>Generator/Solar</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 px-2.5 py-1.5 rounded-lg cursor-pointer">
+                  <input type="checkbox" class="mgr-amenity rounded accent-emerald-700" value="Tiled Floor" checked />
+                  <span>Tiled Floor</span>
+                </label>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition">
+              Publish Room Listing
+            </button>
+          </form>
+        </div>
+
+        <!-- Manager Rooms & Bookings Monitor -->
+        <div class="lg:col-span-2 space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h2 class="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3 mb-4">
+              Manage Rooms &amp; Vacancy Status
+            </h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <th class="py-2.5 pr-3">Hostel / Room</th>
+                    <th class="py-2.5 px-3">Location</th>
+                    <th class="py-2.5 px-3">Rent</th>
+                    <th class="py-2.5 px-3">Status</th>
+                    <th class="py-2.5 pl-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="managerRoomsTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <h2 class="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3 mb-4">
+              Incoming Booking &amp; Payment Records
+            </h2>
+            <div id="managerBookingsList" class="space-y-2.5 text-sm"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: ADMINISTRATOR CONSOLE ==================== -->
+    <section id="tab-admin" class="tab-panel hidden space-y-6">
+      <!-- KPI Summary Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase text-slate-500">Total Hostels</p>
+          <p id="kpiHostels" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase text-slate-500">Pending Approvals</p>
+          <p id="kpiPending" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase text-slate-500">Active Bookings</p>
+          <p id="kpiBookings" class="text-2xl font-bold text-emerald-700 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase text-slate-500">Verified Revenue</p>
+          <p id="kpiRevenue" class="text-2xl font-bold text-slate-900 mt-1">₦0</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Hostel Verification Queue -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Hostel Listing Verification</h2>
+            <p class="text-xs text-slate-500">Approve hostels so their rooms become searchable by UNIZIK students.</p>
+          </div>
+          <div id="adminHostelsList" class="space-y-3"></div>
+        </div>
+
+        <!-- System Activity Log -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">System Activity &amp; Audit Log</h2>
+            <p class="text-xs text-slate-500">Tracks role actions, room locks, payment verifications, and approvals.</p>
+          </div>
+          <div id="adminAuditLog" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Booking & Room Lock Modal -->
+  <div id="bookingModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Room Reservation &amp; Lock</span>
+          <h3 id="modalRoomTitle" class="text-lg font-bold text-slate-900 mt-0.5"></h3>
+          <p id="modalRoomMeta" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" id="closeBookingModalBtn" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
+      </div>
+
+      <div id="modalBookingDetails" class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 text-xs space-y-1.5 text-slate-700"></div>
+
+      <form id="confirmBookingForm" class="space-y-3">
+        <div>
+          <label for="bookingStudentSelect" class="block text-xs font-semibold text-slate-700 mb-1">Booking Student Account</label>
+          <select id="bookingStudentSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"></select>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="cancelBookingModalBtn" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-semibold">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold">
+            Lock &amp; Reserve Room
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Simulated Payment Verification Modal -->
+  <div id="paymentModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Simulated Payment Verification</span>
+          <h3 class="text-lg font-bold text-slate-900 mt-0.5">Confirm Booking &amp; Issue Receipt</h3>
+        </div>
+        <button type="button" id="closePaymentModalBtn" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
+      </div>
+
+      <div id="paymentSummaryBox" class="bg-emerald-50/70 rounded-xl p-3.5 border border-emerald-200 text-xs space-y-1 text-slate-800"></div>
+
+      <form id="verifyPaymentForm" class="space-y-3">
+        <input type="hidden" id="paymentBookingId" />
+        <div>
+          <label for="paymentRefInput" class="block text-xs font-semibold text-slate-700 mb-1">
+            Transaction Reference Code
+          </label>
+          <input
+            id="paymentRefInput"
+            type="text"
+            required
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600"
+          />
+          <p class="text-[11px] text-slate-500 mt-1">
+            Prototype mode: Any valid reference code (e.g., <span class="font-mono">TXN-UNZ-8841</span>) verifies payment and marks the room as <strong>Booked</strong>.
+          </p>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="cancelPaymentModalBtn" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-semibold">
+            Later
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold">
+            Verify Payment &amp; Generate Receipt
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Client-side prototype state simulating Django/SQLite behavior
+     * for UNIZIK / Ifite Awka student accommodation workflows.
+     */
+    const INITIAL_STATE = {
+      activeRole: 'student',
+      activeTab: 'search',
+      currentStudentId: 'stu-1',
+      pendingBookingRoomId: null,
+      students: [
+        {
+          id: 'stu-1',
+          name: 'Chidi Okafor',
+          regNo: '2024934018',
+          email: 'chidi.okafor@stu.unizik.edu.ng',
+          phone: '0803 412 8891',
+        },
+        {
+          id: 'stu-2',
+          name: 'Adaeze Nwosu',
+          regNo: '2024934077',
+          email: 'adaeze.nwosu@stu.unizik.edu.ng',
+          phone: '0816 902 3340',
+        },
+      ],
+      hostels: [
+        {
+          id: 'hos-1',
+          name: 'Winner’s Court Lodge',
+          location: 'Ifite',
+          address: 'Behind Aroma / Ngozika Estate Link Road, Ifite Awka',
+          managerName: 'Mr. Chukwuma Eze',
+          approved: true,
+        },
+        {
+          id: 'hos-2',
+          name: 'Royal Palm Student Apartments',
+          location: 'Tempsite',
+          address: 'Tempsite Permanent Site Axis, Awka',
+          managerName: 'Mrs. Ngozi Obi',
+          approved: true,
+        },
+        {
+          id: 'hos-3',
+          name: 'Amansea Peace Villa',
+          location: 'Amansea',
+          address: 'Amansea Express Junction, Awka',
+          managerName: 'Mr. Chukwuma Eze',
+          approved: true,
+        },
+        {
+          id: 'hos-4',
+          name: 'Cedar Crest Residence',
+          location: 'Ifite',
+          address: 'School Gate / Miracle Junction, Ifite Awka',
+          managerName: 'Mrs. Ngozi Obi',
+          approved: false,
+        },
+      ],
+      rooms: [
+        {
+          id: 'rm-1',
+          hostelId: 'hos-1',
+          roomNumber: 'A-101',
+          type: 'Single Self-Contain',
+          rent: 240000,
+          status: 'Available',
+          amenities: ['Steady Water', '24/7 Security', 'Generator/Solar', 'Tiled Floor'],
+        },
+        {
+          id: 'rm-2',
+          hostelId: 'hos-1',
+          roomNumber: 'A-104',
+          type: '2-Bed Shared',
+          rent: 145000,
+          status: 'Available',
+          amenities: ['Steady Water', '24/7 Security', 'Tiled Floor'],
+        },
+        {
+          id: 'rm-3',
+          hostelId: 'hos-2',
+          roomNumber: 'T-202',
+          type: 'Single Self-Contain',
+          rent: 290000,
+          status: 'Available',
+          amenities: ['Steady Water', '24/7 Security', 'Generator/Solar', 'Tiled Floor'],
+        },
+        {
+          id: 'rm-4',
+          hostelId: 'hos-2',
+          roomNumber: 'T-205',
+          type: 'Single Room & Parlour',
+          rent: 360000,
+          status: 'Reserved',
+          amenities: ['Steady Water', '24/7 Security', 'Generator/Solar', 'Tiled Floor'],
+        },
+        {
+          id: 'rm-5',
+          hostelId: 'hos-3',
+          roomNumber: 'AM-12',
+          type: '2-Bed Shared',
+          rent: 120000,
+          status: 'Available',
+          amenities: ['Steady Water', 'Tiled Floor'],
+        },
+        {
+          id: 'rm-6',
+          hostelId: 'hos-3',
+          roomNumber: 'AM-18',
+          type: '4-Bed Student Lodge',
+          rent: 95000,
+          status: 'Booked',
+          amenities: ['24/7 Security', 'Tiled Floor'],
+        },
+        {
+          id: 'rm-7',
+          hostelId: 'hos-4',
+          roomNumber: 'CC-01',
+          type: 'Single Self-Contain',
+          rent: 220000,
+          status: 'Available',
+          amenities: ['Steady Water', '24/7 Security', 'Tiled Floor'],
+        },
+      ],
+      bookings: [
+        {
+          id: 'BKG-1001',
+          studentId: 'stu-2',
+          roomId: 'rm-4',
+          amount: 360000,
+          status: 'Awaiting Payment',
+          paymentRef: null,
+          paidAt: null,
+          createdAt: '2026-11-28 10:15',
+        },
+        {
+          id: 'BKG-1002',
+          studentId: 'stu-1',
+          roomId: 'rm-6',
+          amount: 95000,
+          status: 'Confirmed',
+          paymentRef: 'PAY-UNZ-77421',
+          paidAt: '2026-11-27 15:40',
+          createdAt: '2026-11-27 15:12',
+        },
+      ],
+      auditLogs: [
+        { time: '10:15', actor: 'Student (Adaeze Nwosu)', event: 'Locked Room T-205 at Royal Palm Student Apartments (Booking BKG-1001).' },
+        { time: '09:30', actor: 'Administrator', event: 'Verified & approved Amansea Peace Villa for student search.' },
+        { time: 'Yesterday', actor: 'Student (Chidi Okafor)', event: 'Verified payment PAY-UNZ-77421 and generated receipt for Booking BKG-1002.' },
+      ],
+    };
+
+    let state = cloneState(INITIAL_STATE);
+
+    function cloneState(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function formatNaira(amount) {
+      return '₦' + Number(amount || 0).toLocaleString('en-NG');
+    }
+
+    function addLog(actor, event) {
+      const now = new Date();
+      const timeStr = now.toTimeString().slice(0, 5);
+      state.auditLogs.unshift({ time: timeStr, actor, event });
+    }
+
+    function showToast(message, type = 'success') {
+      const banner = document.getElementById('toastBanner');
+      const inner = document.getElementById('toastInner');
+      const msgEl = document.getElementById('toastMessage');
+
+      msgEl.textContent = message;
+      inner.className = 'rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 border shadow-sm ';
+      if (type === 'error') {
+        inner.className += 'bg-red-50 text-red-900 border-red-200';
+      } else if (type === 'warn') {
+        inner.className += 'bg-amber-50 text-amber-900 border-amber-200';
+      } else {
+        inner.className += 'bg-emerald-50 text-emerald-900 border-emerald-200';
+      }
+      banner.classList.remove('hidden');
+    }
+
+    function getHostelById(hostelId) {
+      return state.hostels.find((h) => h.id === hostelId);
+    }
+
+    function getRoomById(roomId) {
+      return state.rooms.find((r) => r.id === roomId);
+    }
+
+    function getStudentById(studentId) {
+      return state.students.find((s) => s.id === studentId);
+    }
+
+    function getCurrentStudent() {
+      return getStudentById(state.currentStudentId) || state.students[0];
+    }
+
+    /* ==================== NAVIGATION & ROLE SWITCHING ==================== */
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.classList.toggle('hidden', panel.id !== `tab-${tabName}`);
+      });
+      document.querySelectorAll('.main-tab').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = `main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition ${
+          active
+            ? 'bg-emerald-700 text-white shadow-xs'
+            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+        }`;
+      });
+      renderAll();
+    }
+
+    function switchRole(role) {
+      state.activeRole = role;
+      document.querySelectorAll('.role-btn').forEach((btn) => {
+        const active = btn.dataset.role === role;
+        btn.className = `role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+          active
+            ? 'bg-emerald-700 text-white shadow-xs'
+            : 'text-slate-600 hover:text-slate-900'
+        }`;
+      });
+
+      // Automatically jump to the corresponding workspace when switching roles
+      if (role === 'manager') {
+        switchTab('manager');
+      } else if (role === 'admin') {
+        switchTab('admin');
+      } else {
+        switchTab('search');
+      }
+      addLog('System', `Switched active prototype role to ${role.toUpperCase()}.`);
+      showToast(`Active role switched to ${role.charAt(0).toUpperCase() + role.slice(1)}.`);
+    }
+
+    /* ==================== TAB 1: SEARCH & BOOKING ==================== */
+    function renderRoomsGrid() {
+      const locVal = document.getElementById('filterLocation').value;
+      const maxPrice = Number(document.getElementById('filterMaxPriceInput').value) || 500000;
+      const statusVal = document.getElementById('filterStatus').value;
+      const selectedAmenities = Array.from(document.querySelectorAll('.amenity-cb:checked')).map((cb) => cb.value);
+
+      const filtered = state.rooms.filter((room) => {
+        const hostel = getHostelById(room.hostelId);
+        if (!hostel || !hostel.approved) return false;
+        if (locVal !== 'ALL' && hostel.location !== locVal) return false;
+        if (room.rent > maxPrice) return false;
+        if (statusVal !== 'ALL' && room.status !== statusVal) return false;
+        if (selectedAmenities.length > 0) {
+          const hasAll = selectedAmenities.every((am) => room.amenities.includes(am));
+          if (!hasAll) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('roomCountLabel').textContent = filtered.length;
+      const grid = document.getElementById('roomsGrid');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center">
+            <p class="font-semibold text-slate-800">No approved rooms match your current filter criteria.</p>
+            <p class="text-xs text-slate-500 mt-1">Try increasing your maximum rent or clearing an amenity filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered
+        .map((room) => {
+          const hostel = getHostelById(room.hostelId);
+          let badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+          if (room.status === 'Reserved') {
+            badgeClass = 'bg-amber-100 text-amber-800 border-amber-200';
+          } else if (room.status === 'Booked') {
+            badgeClass = 'bg-rose-100 text-rose-800 border-rose-200';
+          }
+
+          const isAvailable = room.status === 'Available';
+          const actionBtnHtml = isAvailable
+            ? `<button type="button" data-room-id="${room.id}" class="open-book-btn w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold transition">
+                 Book &amp; Lock Room
+               </button>`
+            : `<button type="button" data-room-id="${room.id}" class="attempt-locked-btn w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold border border-slate-300 transition">
+                 ${room.status === 'Reserved' ? 'Room Temporarily Locked (Test Conflict)' : 'Already Booked (Test Conflict)'}
+               </button>`;
+
+          return `
+            <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4 hover:border-emerald-600/50 transition">
+              <div class="space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                      ${hostel.location} • Verified
+                    </span>
+                    <h3 class="text-base font-bold text-slate-900 mt-1.5">${hostel.name}</h3>
+                    <p class="text-xs text-slate-500">${hostel.address}</p>
+                  </div>
+                  <span class="text-xs font-bold px-2.5 py-1 rounded-full border whitespace-nowrap ${badgeClass}">
+                    ${room.status}
+                  </span>
+                </div>
+
+                <div class="flex items-baseline justify-between border-y border-slate-100 py-2.5">
+                  <div>
+                    <span class="text-xs text-slate-500">Room ${room.roomNumber}</span>
+                    <p class="text-sm font-semibold text-slate-800">${room.type}</p>
+                  </div>
+                  <div class="text-right">
+                    <span class="text-[11px] text-slate-500">Annual Rent</span>
+                    <p class="text-lg font-bold text-emerald-700">${formatNaira(room.rent)}</p>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  ${room.amenities
+                    .map(
+                      (am) =>
+                        `<span class="text-[11px] font-medium px-2 py-1 rounded-lg bg-slate-50 text-slate-700 border border-slate-200">${am}</span>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+
+              <div>${actionBtnHtml}</div>
+            </article>
+          `;
+        })
+        .join('');
+
+      document.querySelectorAll('.open-book-btn').forEach((btn) => {
+        btn.addEventListener('click', () => openBookingModal(btn.dataset.roomId));
+      });
+
+      document.querySelectorAll('.attempt-locked-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const room = getRoomById(btn.dataset.roomId);
+          const hostel = getHostelById(room.hostelId);
+          addLog(
+            'Concurrency Guard',
+            `Blocked duplicate booking attempt on Room ${room.roomNumber} (${hostel.name}) because status is "${room.status}".`
+          );
+          showToast(
+            `Booking blocked: Room ${room.roomNumber} at ${hostel.name} is currently ${room.status}. Atomic lock prevented double allocation!`,
+            'warn'
+          );
+          renderAuditLog();
+        });
+      });
+    }
+
+    function openBookingModal(roomId) {
+      const room = getRoomById(roomId);
+      const hostel = getHostelById(room.hostelId);
+      if (!room || room.status !== 'Available') {
+        showToast('This room is no longer available.', 'error');
+        renderRoomsGrid();
+        return;
+      }
+
+      state.pendingBookingRoomId = roomId;
+      document.getElementById('modalRoomTitle').textContent = `${hostel.name} — Room ${room.roomNumber}`;
+      document.getElementById('modalRoomMeta').textContent = `${hostel.location} • ${room.type}`;
+      document.getElementById('modalBookingDetails').innerHTML = `
+        <p><span class="font-semibold">Annual Rent:</span> ${formatNaira(room.rent)}</p>
+        <p><span class="font-semibold">Manager:</span> ${hostel.managerName}</p>
+        <p><span class="font-semibold">Lock Behavior:</span> Reserving immediately sets room status to <strong>Reserved</strong> so other students cannot double-book it.</p>
+      `;
+
+      const studentSelect = document.getElementById('bookingStudentSelect');
+      studentSelect.innerHTML = state.students
+        .map((s) => `<option value="${s.id}" ${s.id === state.currentStudentId ? 'selected' : ''}>${s.name} (${s.regNo})</option>`)
+        .join('');
+
+      document.getElementById('bookingModal').classList.remove('hidden');
+    }
+
+    function closeBookingModal() {
+      state.pendingBookingRoomId = null;
+      document.getElementById('bookingModal').classList.add('hidden');
+    }
+
+    /* ==================== TAB 2: STUDENT ACCOUNT & RECEIPTS ==================== */
+    function renderStudentAccountTab() {
+      const currentStudent = getCurrentStudent();
+      document.getElementById('studentSessionSummary').textContent = `${currentStudent.name} (${currentStudent.regNo})`;
+      document.getElementById('currentUserBadge').textContent = `${currentStudent.name} • ${state.activeRole.toUpperCase()}`;
+
+      const myBookings = state.bookings.filter((b) => b.studentId === currentStudent.id);
+      const listEl = document.getElementById('studentBookingsList');
+
+      if (myBookings.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+            No bookings yet for ${currentStudent.name}. Go to <strong>Room Search &amp; Booking</strong> to lock a room.
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = myBookings
+        .map((b) => {
+          const room = getRoomById(b.roomId);
+          const hostel = room ? getHostelById(room.hostelId) : null;
+          const isConfirmed = b.status === 'Confirmed';
+
+          return `
+            <div class="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/50">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-xs font-bold text-slate-900">${b.id}</span>
+                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                    isConfirmed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }">${b.status}</span>
+                  <span class="text-xs text-slate-500">Created: ${b.createdAt}</span>
+                </div>
+                <p class="font-semibold text-slate-900 text-sm">
+                  ${hostel ? hostel.name : 'Hostel'} — Room ${room ? room.roomNumber : ''} (${room ? room.type : ''})
+                </p>
+                <p class="text-xs text-slate-600">
+                  Amount: <span class="font-bold text-slate-900">${formatNaira(b.amount)}</span>
+                  ${b.paymentRef ? `• Ref: <span class="font-mono font-semibold text-emerald-700">${b.paymentRef}</span>` : ''}
+                </p>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                ${
+                  !isConfirmed
+                    ? `<button type="button" data-booking-id="${b.id}" class="open-pay-btn px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition">
+                         Verify Payment
+                       </button>`
+                    : `<button type="button" data-booking-id="${b.id}" class="view-receipt-btn px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+                         View Digital Receipt
+                       </button>`
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      document.querySelectorAll('.open-pay-btn').forEach((btn) => {
+        btn.addEventListener('click', () => openPaymentModal(btn.dataset.bookingId));
+      });
+
+      document.querySelectorAll('.view-receipt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => renderReceipt(btn.dataset.bookingId));
+      });
+    }
+
+    function openPaymentModal(bookingId) {
+      const booking = state.bookings.find((b) => b.id === bookingId);
+      if (!booking) return;
+      const room = getRoomById(booking.roomId);
+      const hostel = getHostelById(room.hostelId);
+      const student = getStudentById(booking.studentId);
+
+      document.getElementById('paymentBookingId').value = booking.id;
+      document.getElementById('paymentRefInput').value = `PAY-UNZ-${Math.floor(10000 + Math.random() * 90000)}`;
+      document.getElementById('paymentSummaryBox').innerHTML = `
+        <p><span class="font-semibold">Booking ID:</span> ${booking.id}</p>
+        <p><span class="font-semibold">Student:</span> ${student.name} (${student.regNo})</p>
+        <p><span class="font-semibold">Accommodation:</span> ${hostel.name}, Room ${room.roomNumber}</p>
+        <p><span class="font-semibold">Amount Due:</span> <strong class="text-emerald-800">${formatNaira(booking.amount)}</strong></p>
+      `;
+      document.getElementById('paymentModal').classList.remove('hidden');
+    }
+
+    function closePaymentModal() {
+      document.getElementById('paymentModal').classList.add('hidden');
+    }
+
+    function renderReceipt(bookingId) {
+      const booking = state.bookings.find((b) => b.id === bookingId);
+      if (!booking) return;
+      const room = getRoomById(booking.roomId);
+      const hostel = getHostelById(room.hostelId);
+      const student = getStudentById(booking.studentId);
+
+      document.getElementById('receiptContent').innerHTML = `
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+          <p class="text-[11px] uppercase font-semibold text-slate-500">Receipt &amp; Booking Ref</p>
+          <p class="font-bold text-slate-900 mt-1">Booking: ${booking.id}</p>
+          <p class="font-mono text-xs text-emerald-700 font-bold mt-0.5">Payment Ref: ${booking.paymentRef || 'PENDING'}</p>
+          <p class="text-xs text-slate-500 mt-0.5">Paid At: ${booking.paidAt || 'Awaiting verification'}</p>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+          <p class="text-[11px] uppercase font-semibold text-slate-500">Student Details</p>
+          <p class="font-bold text-slate-900 mt-1">${student.name}</p>
+          <p class="text-xs text-slate-600 mt-0.5">Reg No: ${student.regNo}</p>
+          <p class="text-xs text-slate-600 mt-0.5">${student.email}</p>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+          <p class="text-[11px] uppercase font-semibold text-slate-500">Allocated Room &amp; Rent</p>
+          <p class="font-bold text-slate-900 mt-1">${hostel.name} (${hostel.location})</p>
+          <p class="text-xs text-slate-600 mt-0.5">Room ${room.roomNumber} • ${room.type}</p>
+          <p class="text-sm font-bold text-emerald-700 mt-1">Amount: ${formatNaira(booking.amount)} (${booking.status})</p>
+        </div>
+      `;
+      document.getElementById('receiptCardContainer').classList.remove('hidden');
+      document.getElementById('receiptCardContainer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    /* ==================== TAB 3: HOSTEL MANAGER DASHBOARD ==================== */
+    function renderManagerTab() {
+      const hostelSelect = document.getElementById('mgrHostelSelect');
+      hostelSelect.innerHTML = state.hostels
+        .map(
+          (h) =>
+            `<option value="${h.id}">${h.name} (${h.location}) ${h.approved ? '[Approved]' : '[Pending Approval]'}</option>`
+        )
+        .join('');
+
+      const tbody = document.getElementById('managerRoomsTableBody');
+      tbody.innerHTML = state.rooms
+        .map((room) => {
+          const hostel = getHostelById(room.hostelId);
+          return `
+            <tr>
+              <td class="py-2.5 pr-3">
+                <p class="font-semibold text-slate-900">${hostel ? hostel.name : ''}</p>
+                <p class="text-xs text-slate-500">Room ${room.roomNumber} • ${room.type}</p>
+              </td>
+              <td class="py-2.5 px-3 text-xs font-medium text-slate-700">${hostel ? hostel.location : ''}</td>
+              <td class="py-2.5 px-3 text-xs font-bold text-slate-900">${formatNaira(room.rent)}</td>
+              <td class="py-2.5 px-3">
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                  room.status === 'Available'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : room.status === 'Reserved'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-rose-100 text-rose-800'
+                }">${room.status}</span>
+              </td>
+              <td class="py-2.5 pl-3 text-right">
+                <button type="button" data-room-id="${room.id}" class="cycle-status-btn px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition">
+                  Cycle Status
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      document.querySelectorAll('.cycle-status-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const room = getRoomById(btn.dataset.roomId);
+          const order = ['Available', 'Reserved', 'Booked'];
+          const nextStatus = order[(order.indexOf(room.status) + 1) % order.length];
+          room.status = nextStatus;
+          addLog('Hostel Manager', `Updated Room ${room.roomNumber} status to "${nextStatus}".`);
+          showToast(`Room ${room.roomNumber} status updated to ${nextStatus}.`);
+          renderAll();
+        });
+      });
+
+      const mgrBookingsEl = document.getElementById('managerBookingsList');
+      if (state.bookings.length === 0) {
+        mgrBookingsEl.innerHTML = `<p class="text-xs text-slate-500">No bookings recorded yet.</p>`;
+      } else {
+        mgrBookingsEl.innerHTML = state.bookings
+          .map((b) => {
+            const room = getRoomById(b.roomId);
+            const hostel = room ? getHostelById(room.hostelId) : null;
+            const student = getStudentById(b.studentId);
+            return `
+              <div class="rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+                <div>
+                  <span class="font-mono text-xs font-bold text-slate-900">${b.id}</span>
+                  <span class="text-xs text-slate-700 font-medium ml-1.5">
+                    ${student ? student.name : 'Student'} → ${hostel ? hostel.name : ''} (Room ${room ? room.roomNumber : ''})
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                  <span class="font-bold text-slate-900">${formatNaira(b.amount)}</span>
+                  <span class="px-2 py-0.5 rounded-full font-semibold ${
+                    b.status === 'Confirmed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }">${b.status}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+    }
+
+    /* ==================== TAB 4: ADMINISTRATOR CONSOLE ==================== */
+    function renderAdminTab() {
+      const pendingCount = state.hostels.filter((h) => !h.approved).length;
+      const confirmedRevenue = state.bookings
+        .filter((b) => b.status === 'Confirmed')
+        .reduce((sum, b) => sum + Number(b.amount || 0), 0);
+
+      document.getElementById('kpiHostels').textContent = state.hostels.length;
+      document.getElementById('kpiPending').textContent = pendingCount;
+      document.getElementById('kpiBookings').textContent = state.bookings.length;
+      document.getElementById('kpiRevenue').textContent = formatNaira(confirmedRevenue);
+
+      const hostelsListEl = document.getElementById('adminHostelsList');
+      hostelsListEl.innerHTML = state.hostels
+        .map((h) => {
+          const roomCount = state.rooms.filter((r) => r.hostelId === h.id).length;
+          return `
+            <div class="rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="font-bold text-slate-900 text-sm">${h.name}</h3>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                    h.approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }">${h.approved ? 'Approved' : 'Pending Verification'}</span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">${h.location} • ${h.address}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Manager: ${h.managerName} • ${roomCount} room(s)</p>
+              </div>
+              <div>
+                ${
+                  !h.approved
+                    ? `<button type="button" data-hostel-id="${h.id}" class="approve-hostel-btn px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition">
+                         Approve Listing
+                       </button>`
+                    : `<button type="button" data-hostel-id="${h.id}" class="revoke-hostel-btn px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">
+                         Unapprove
+                       </button>`
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      document.querySelectorAll('.approve-hostel-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hostel = getHostelById(btn.dataset.hostelId);
+          hostel.approved = true;
+          addLog('Administrator', `Approved hostel "${hostel.name}" (${hostel.location}) for student search.`);
+          showToast(`${hostel.name} is now approved and visible in student search!`);
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll('.revoke-hostel-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hostel = getHostelById(btn.dataset.hostelId);
+          hostel.approved = false;
+          addLog('Administrator', `Moved hostel "${hostel.name}" back to pending review.`);
+          showToast(`${hostel.name} moved to pending review.`, 'warn');
+          renderAll();
+        });
+      });
+
+      renderAuditLog();
+    }
+
+    function renderAuditLog() {
+      const logEl = document.getElementById('adminAuditLog');
+      logEl.innerHTML = state.auditLogs
+        .map(
+          (item) => `
+            <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs">
+              <div class="flex items-center justify-between text-[11px] text-slate-500 mb-0.5">
+                <span class="font-semibold text-slate-700">${item.actor}</span>
+                <span class="font-mono">${item.time}</span>
+              </div>
+              <p class="text-slate-700">${item.event}</p>
+            </div>
+          `
+        )
+        .join('');
+    }
+
+    function renderAll() {
+      const currentStudent = getCurrentStudent();
+      document.getElementById('currentUserBadge').textContent = `${currentStudent.name} • ${state.activeRole.toUpperCase()}`;
+      renderRoomsGrid();
+      renderStudentAccountTab();
+      renderManagerTab();
+      renderAdminTab();
+    }
+
+    /* ==================== EVENT LISTENERS ==================== */
+    document.addEventListener('DOMContentLoaded', () => {
+      // Role buttons
+      document.querySelectorAll('.role-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchRole(btn.dataset.role));
+      });
+
+      // Main navigation tabs
+      document.querySelectorAll('.main-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Reset demo state
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        state = cloneState(INITIAL_STATE);
+        document.getElementById('receiptCardContainer').classList.add('hidden');
+        switchTab('search');
+        showToast('Prototype state reset to initial sample data.');
+      });
+
+      // Toast close
+      document.getElementById('closeToastBtn').addEventListener('click', () => {
+        document.getElementById('toastBanner').classList.add('hidden');
+      });
+
+      // Search filters
+      const slider = document.getElementById('filterMaxPriceSlider');
+      const priceInput = document.getElementById('filterMaxPriceInput');
+      const priceLabel = document.getElementById('priceDisplayLabel');
+
+      slider.addEventListener('input', () => {
+        priceInput.value = slider.value;
+        priceLabel.textContent = formatNaira(slider.value);
+        renderRoomsGrid();
+      });
+
+      priceInput.addEventListener('input', () => {
+        const val = Number(priceInput.value) || 500000;
+        priceLabel.textContent = formatNaira(val);
+        if (val <= Number(slider.max) && val >= Number(slider.min)) {
+          slider.value = val;
+        }
+        renderRoomsGrid();
+      });
+
+      document.getElementById('filterLocation').addEventListener('change', renderRoomsGrid);
+      document.getElementById('filterStatus').addEventListener('change', renderRoomsGrid);
+      document.querySelectorAll('.amenity-cb').forEach((cb) => {
+        cb.addEventListener('change', renderRoomsGrid);
+      });
+
+      // Booking modal events
+      document.getElementById('closeBookingModalBtn').addEventListener('click', closeBookingModal);
+      document.getElementById('cancelBookingModalBtn').addEventListener('click', closeBookingModal);
+
+      document.getElementById('confirmBookingForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const roomId = state.pendingBookingRoomId;
+        const room = getRoomById(roomId);
+        const hostel = room ? getHostelById(room.hostelId) : null;
+        const chosenStudentId = document.getElementById('bookingStudentSelect').value;
+        const student = getStudentById(chosenStudentId);
+
+        if (!room || room.status !== 'Available') {
+          closeBookingModal();
+          showToast('Room was just locked or booked by another request.', 'error');
+          renderAll();
+          return;
+        }
+
+        // Atomic-style state update: lock room & create pending booking
+        room.status = 'Reserved';
+        state.currentStudentId = chosenStudentId;
+        const bookingId = 'BKG-' + Math.floor(1050 + Math.random() * 8900);
+        const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 16);
+
+        state.bookings.unshift({
+          id: bookingId,
+          studentId: student.id,
+          roomId: room.id,
+          amount: room.rent,
+          status: 'Awaiting Payment',
+          paymentRef: null,
+          paidAt: null,
+          createdAt: nowStr,
+        });
+
+        addLog(
+          `Student (${student.name})`,
+          `Reserved Room ${room.roomNumber} at ${hostel.name} (${bookingId}). Room status locked as Reserved.`
+        );
+        closeBookingModal();
+        showToast(`Room ${room.roomNumber} locked under ${bookingId}. Complete payment verification in Student Account to generate receipt.`);
+        switchTab('account');
+      });
+
+      // Student Login / Register toggle
+      const loginForm = document.getElementById('studentLoginForm');
+      const regForm = document.getElementById('studentRegisterForm');
+      const modeLoginBtn = document.getElementById('authModeLogin');
+      const modeRegBtn = document.getElementById('authModeRegister');
+
+      modeLoginBtn.addEventListener('click', () => {
+        loginForm.classList.remove('hidden');
+        regForm.classList.add('hidden');
+        modeLoginBtn.className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm';
+        modeRegBtn.className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold text-slate-600';
+      });
+
+      modeRegBtn.addEventListener('click', () => {
+        regForm.classList.remove('hidden');
+        loginForm.classList.add('hidden');
+        modeRegBtn.className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm';
+        modeLoginBtn.className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold text-slate-600';
+      });
+
+      loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const emailVal = document.getElementById('loginEmail').value.trim().toLowerCase();
+        const matched = state.students.find((s) => s.email.toLowerCase() === emailVal);
+        if (matched) {
+          state.currentStudentId = matched.id;
+        } else {
+          const newId = 'stu-' + (state.students.length + 1);
+          const fallbackName = emailVal.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) || 'UNIZIK Student';
+          state.students.push({
+            id: newId,
+            name: fallbackName,
+            regNo: '2024934' + Math.floor(100 + Math.random() * 899),
+            email: emailVal,
+            phone: '0800 000 0000',
+          });
+          state.currentStudentId = newId;
+        }
+        const activeStu = getCurrentStudent();
+        addLog(`Student (${activeStu.name})`, 'Signed into student accommodation portal.');
+        showToast(`Signed in as ${activeStu.name}.`);
+        renderAll();
+      });
+
+      regForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('regName').value.trim();
+        const regNo = document.getElementById('regRegNo').value.trim();
+        const email = document.getElementById('regEmail').value.trim();
+        const phone = document.getElementById('regPhone').value.trim();
+
+        const newStudent = {
+          id: 'stu-' + (state.students.length + 1),
+          name,
+          regNo,
+          email,
+          phone,
+        };
+        state.students.push(newStudent);
+        state.currentStudentId = newStudent.id;
+        addLog(`Student (${name})`, `Registered new student account (${regNo}).`);
+        regForm.reset();
+        modeLoginBtn.click();
+        showToast(`Account created! Welcome, ${name}.`);
+        renderAll();
+      });
+
+      // Payment modal events
+      document.getElementById('closePaymentModalBtn').addEventListener('click', closePaymentModal);
+      document.getElementById('cancelPaymentModalBtn').addEventListener('click', closePaymentModal);
+
+      document.getElementById('verifyPaymentForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const bookingId = document.getElementById('paymentBookingId').value;
+        const refCode = document.getElementById('paymentRefInput').value.trim().toUpperCase();
+        const booking = state.bookings.find((b) => b.id === bookingId);
+        if (!booking || !refCode) return;
+
+        booking.status = 'Confirmed';
+        booking.paymentRef = refCode;
+        booking.paidAt = new Date().toISOString().replace('T', ' ').slice(0, 16);
+
+        const room = getRoomById(booking.roomId);
+        const hostel = room ? getHostelById(room.hostelId) : null;
+        const student = getStudentById(booking.studentId);
+
+        if (room) {
+          room.status = 'Booked';
+        }
+
+        addLog(
+          `Student (${student ? student.name : 'Student'})`,
+          `Verified payment ref ${refCode} for ${booking.id}; Room ${room ? room.roomNumber : ''} (${hostel ? hostel.name : ''}) marked Booked.`
+        );
+        closePaymentModal();
+        renderAll();
+        renderReceipt(booking.id);
+        showToast(`Payment verified (${refCode})! Digital receipt generated for ${booking.id}.`);
+      });
+
+      document.getElementById('closeReceiptBtn').addEventListener('click', () => {
+        document.getElementById('receiptCardContainer').classList.add('hidden');
+      });
+
+      // Manager create new hostel toggle
+      document.getElementById('mgrCreateNewHostel').addEventListener('change', (e) => {
+        document.getElementById('newHostelFields').classList.toggle('hidden', !e.target.checked);
+      });
+
+      // Manager add room form
+      document.getElementById('managerAddRoomForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const createNew = document.getElementById('mgrCreateNewHostel').checked;
+        let hostelId = document.getElementById('mgrHostelSelect').value;
+
+        if (createNew) {
+          const hName = document.getElementById('newHostelName').value.trim();
+          const hLoc = document.getElementById('newHostelLocation').value;
+          const hAddr = document.getElementById('newHostelAddress').value.trim();
+          if (!hName || !hAddr) {
+            showToast('Please provide both a new hostel name and street address.', 'error');
+            return;
+          }
+          hostelId = 'hos-' + (state.hostels.length + 1);
+          state.hostels.push({
+            id: hostelId,
+            name: hName,
+            location: hLoc,
+            address: hAddr,
+            managerName: 'Mr. Chukwuma Eze',
+            approved: false,
+          });
+          addLog('Hostel Manager', `Submitted new hostel "${hName}" in ${hLoc} (pending Admin approval).`);
+        }
+
+        const roomNumber = document.getElementById('mgrRoomNumber').value.trim();
+        const type = document.getElementById('mgrRoomType').value;
+        const rent = Number(document.getElementById('mgrRentAmount').value) || 150000;
+        const amenities = Array.from(document.querySelectorAll('.mgr-amenity:checked')).map((cb) => cb.value);
+
+        state.rooms.unshift({
+          id: 'rm-' + (state.rooms.length + 1),
+          hostelId,
+          roomNumber,
+          type,
+          rent,
+          status: 'Available',
+          amenities: amenities.length ? amenities : ['Steady Water'],
+        });
+
+        const hostel = getHostelById(hostelId);
+        addLog('Hostel Manager', `Added Room ${roomNumber} (${type}, ${formatNaira(rent)}) under ${hostel ? hostel.name : 'hostel'}.`);
+        e.target.reset();
+        document.getElementById('newHostelFields').classList.add('hidden');
+        renderAll();
+        showToast(
+          createNew
+            ? `Room ${roomNumber} added under pending hostel "${hostel.name}". Approve the hostel in the Administrator Console to show it in search.`
+            : `Room ${roomNumber} published under ${hostel.name}!`
+        );
+      });
+
+      // Initialize UI
+      switchTab('search');
+      document.querySelectorAll('.role-btn').forEach((btn) => {
+        const active = btn.dataset.role === state.activeRole;
+        btn.className = `role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+          active ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+        }`;
+      });
+    });
+  </script>
+</body>
+</html>
