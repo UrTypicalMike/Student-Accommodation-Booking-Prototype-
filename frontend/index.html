@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UNIZIK / Ifite Awka Student Accommodation Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <!-- Top Navigation & Active Session Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+          UNIZIK
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+            Ifite &amp; UNIZIK Accommodation Prototype
+          </h1>
+          <p class="text-xs text-slate-500">
+            Interactive Browser Prototype • Simulated Django/SQLite Workflow
+          </p>
+        </div>
+      </div>
+
+      <!-- Role Switcher & Session Badge -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <span class="text-xs font-medium text-slate-500">Active Role:</span>
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200" id="roleSwitcher">
+          <button type="button" data-role="student" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+            Student
+          </button>
+          <button type="button" data-role="manager" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+            Hostel Manager
+          </button>
+          <button type="button" data-role="admin" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+            Administrator
+          </button>
+        </div>
+        <button
+          type="button"
+          id="resetDemoBtn"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-100 transition"
+          title="Reset rooms, bookings, and logs to initial state"
+        >
+          Reset Demo
+        </button>
+      </div>
+    </div>
+
+    <!-- Primary Tab Navigation -->
+    <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 sm:gap-2 overflow-x-auto border-t border-slate-100 pt-2 pb-2" aria-label="Primary Views">
+      <button type="button" data-tab="search" class="main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+        1. Room Search &amp; Booking
+      </button>
+      <button type="button" data-tab="account" class="main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+        2. Student Account &amp; Receipts
+      </button>
+      <button type="button" data-tab="manager" class="main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+        3. Hostel Manager Dashboard
+      </button>
+      <button type="button" data-tab="admin" class="main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+        4. Administrator Console
+      </button>
+    </nav>
+  </header>
+
+  <!-- Toast / Status Notification Banner -->
+  <div id="toastBanner" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 mt-4 no-print">
+    <div id="toastInner" class="rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 border shadow-sm">
+      <span id="toastMessage"></span>
+      <button type="button" id="closeToastBtn" class="text-xs font-bold opacity-75 hover:opacity-100 px-2 py-1">✕</button>
+    </div>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ==================== TAB 1: ROOM SEARCH & BOOKING ==================== -->
+    <section id="tab-search" class="tab-panel space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Find Verified Student Accommodation</h2>
+            <p class="text-sm text-slate-600">
+              Filter rooms around <span class="font-medium text-slate-800">Ifite</span>, <span class="font-medium text-slate-800">Amansea</span>, and <span class="font-medium text-slate-800">Tempsite</span>. Only approved hostels appear in search results.
+            </p>
+          </div>
+          <div class="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl px-3 py-2 font-medium">
+            Signed in as: <span id="currentUserBadge" class="font-bold"></span>
+          </div>
+        </div>
+
+        <!-- Filters Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+          <div>
+            <label for="filterLocation" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Location Zone
+            </label>
+            <select id="filterLocation" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+              <option value="ALL">All Locations (Ifite, Amansea, Tempsite)</option>
+              <option value="Ifite">Ifite (UNIZIK Axis)</option>
+              <option value="Amansea">Amansea</option>
+              <option value="Tempsite">Tempsite</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="filterMaxPriceSlider" class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                Max Annual Rent (₦)
+              </label>
+              <span id="priceDisplayLabel" class="text-xs font-bold text-emerald-700">₦350,000</span>
+            </div>
+            <input
+              id="filterMaxPriceSlider"
+              type="range"
+              min="80000"
+              max="500000"
+              step="10000"
+              value="350000"
+              class="w-full accent-emerald-700 cursor-pointer"
+            />
+            <input
+              id="filterMaxPriceInput"
+              type="number"
+              min="50000"
+              max="1000000"
+              step="5000"
+              value="350000"
+              class="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              aria-label="Exact maximum annual rent in Naira"
+            />
+          </div>
+
+          <div>
+            <label for="filterStatus" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Room Status
+            </label>
+            <select id="filterStatus" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+              <option value="ALL">All Statuses</option>
+              <option value="Available">Available Only</option>
+              <option value="Reserved">Temporarily Locked / Reserved</option>
+              <option value="Booked">Booked</option>
+            </select>
+          </div>
+
+          <div>
+            <span class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+              Required Amenities
+            </span>
+            <div class="flex flex-wrap gap-2">
+              <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-2 rounded-xl cursor-pointer select-none">
+                <input type="checkbox" class="amenity-cb rounded accent-emerald-700" value="Steady Water" />
+                <span>Steady Water</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-2 rounded-xl cursor-pointer select-none">
+                <input type="checkbox" class="amenity-cb rounded accent-emerald-700" value="24/7 Security" />
+                <span>24/7 Security</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-2 rounded-xl cursor-pointer select-none">
+                <input type="checkbox" class="amenity-cb rounded accent-emerald-700" value="Generator/Solar" />
+                <span>Generator/Solar</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-2 rounded-xl cursor-pointer select-none">
+                <input type="checkbox" class="amenity-cb rounded accent-emerald-700" value="Tiled Floor" />
+                <span>Tiled Floor</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+        <div>Showing <span id="roomCountLabel" class="font-bold text-slate-900">0</span> matching rooms</div>
+        <div class="text-xs text-slate-500">
+          Tip: Book an <span class="font-semibold text-emerald-700">Available</span> room to lock it, then try booking it again to test double-allocation prevention.
+        </div>
+      </div>
+
+      <div id="roomsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+
+    <!-- ==================== TAB 2: STUDENT ACCOUNT & RECEIPTS ==================== -->
+    <section id="tab-account" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 class="text-lg font-bold text-slate-900">Student Account Portal</h2>
+            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+              <button type="button" id="authModeLogin" class="auth-mode-btn px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm">
+                Login
+              </button>
+              <button type="button" id="authModeRegister" class="auth-mode-btn px-2.5 py-1 rounded-md font-semibold text-slate-600">
+                Register
+              </button>
+            </div>
+          </div>
+
+          <form id="studentLoginForm" class="space-y-3">
+            <div>
+              <label for="loginEmail" class="block text-xs font-semibold text-slate-700 mb-1">Student / Demo Email</label>
+              <input id="loginEmail" type="email" required value="chidi.okafor@stu.unizik.edu.ng" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="loginPassword" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+              <input id="loginPassword" type="password" required value="password123" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition">
+              Sign In as Student
+            </button>
+            <div class="text-xs text-slate-500 bg-slate-50 rounded-xl p-3 border border-slate-200">
+              <p class="font-semibold text-slate-700 mb-1">Preloaded Student Accounts:</p>
+              <p>• <span class="font-mono">chidi.okafor@stu.unizik.edu.ng</span> (Chidi Okafor)</p>
+              <p>• <span class="font-mono">adaeze.nwosu@stu.unizik.edu.ng</span> (Adaeze Nwosu)</p>
+            </div>
+          </form>
+
+          <form id="studentRegisterForm" class="space-y-3 hidden">
+            <div>
+              <label for="regName" class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+              <input id="regName" type="text" required placeholder="e.g., Emeka Eze" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="regRegNo" class="block text-xs font-semibold text-slate-700 mb-1">UNIZIK Reg / Matric No.</label>
+              <input id="regRegNo" type="text" required placeholder="e.g., 2024934101" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="regEmail" class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+              <input id="regEmail" type="email" required placeholder="emeka.eze@stu.unizik.edu.ng" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="regPhone" class="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
+              <input id="regPhone" type="tel" required placeholder="0803 555 0192" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition">
+              Create Student Account
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">My Room Bookings &amp; Payment Verification</h2>
+              <p class="text-xs text-slate-500">Complete simulated payment reference verification to generate an official digital receipt.</p>
+            </div>
+            <span id="studentSessionSummary" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700"></span>
+          </div>
+
+          <div id="studentBookingsList" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <div id="receiptCardContainer" class="hidden bg-white rounded-2xl border-2 border-emerald-700/30 p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-4">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Digital Allocation &amp; Payment Receipt</span>
+            <h3 class="text-xl font-bold text-slate-900 mt-0.5">UNIZIK Off-Campus Accommodation Booking Slip</h3>
+          </div>
+          <div class="flex gap-2 no-print">
+            <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+              Print / Save Receipt
+            </button>
+            <button type="button" id="closeReceiptBtn" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold transition">
+              Close
+            </button>
+          </div>
+        </div>
+        <div id="receiptContent" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: HOSTEL MANAGER DASHBOARD ==================== -->
+    <section id="tab-manager" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h2 class="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3">Add Hostel / Room Listing</h2>
+          <form id="managerAddRoomForm" class="space-y-3">
+            <div>
+              <label for="mgrHostelSelect" class="block text-xs font-semibold text-slate-700 mb-1">Existing Hostel</label>
+              <select id="mgrHostelSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"></select>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input type="checkbox" id="mgrCreateNewHostel" class="rounded accent-emerald-700" />
+                <span>Create a New Hostel Instead</span>
+              </label>
+              <div id="newHostelFields" class="hidden space-y-2 pt-1">
+                <input id="newHostelName" type="text" placeholder="Hostel Name (e.g., Grace Lodge)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs" />
+                <select id="newHostelLocation" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs">
+                  <option value="Ifite">Ifite</option>
+                  <option value="Amansea">Amansea</option>
+                  <option value="Tempsite">Tempsite</option>
+                </select>
+                <input id="newHostelAddress" type="text" placeholder="Street Address (e.g., Aroma Junction Road, Ifite)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="mgrRoomNumber" class="block text-xs font-semibold text-slate-700 mb-1">Room No.</label>
+                <input id="mgrRoomNumber" type="text" required placeholder="e.g., RM-204" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label for="mgrRoomType" class="block text-xs font-semibold text-slate-700 mb-1">Room Type</label>
+                <select id="mgrRoomType" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+                  <option value="Single Self-Contain">Single Self-Contain</option>
+                  <option value="2-Bed Shared">2-Bed Shared</option>
+                  <option value="Single Room & Parlour">Single Room &amp; Parlour</option>
+                  <option value="4-Bed Student Lodge">4-Bed Student Lodge</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="mgrRentAmount" class="block text-xs font-semibold text-slate-700 mb-1">Annual Rent (₦)</label>
+              <input id="mgrRentAmount" type="number" required min="50000" max="1000000" step="5000" value="180000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+
+            <div>
+              <label for="mgrAmenities" class="block text-xs font-semibold text-slate-700 mb-1">Amenities (comma-separated)</label>
+              <input id="mgrAmenities" type="text" value="Steady Water, 24/7 Security, Tiled Floor" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition">
+              Publish Room Listing
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-5">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Managed Rooms &amp; Status Controls</h2>
+            <p class="text-xs text-slate-500">Cycle room availability or inspect active student bookings.</p>
+          </div>
+          <div id="managerRoomsList" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: ADMINISTRATOR CONSOLE ==================== -->
+    <section id="tab-admin" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4" id="adminMetricsRow"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h2 class="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3">Hostel Listing Approvals</h2>
+          <div id="adminHostelsList" class="space-y-3"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h2 class="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3">System &amp; Booking Activity Log</h2>
+          <div id="adminActivityLog" class="space-y-2 max-h-96 overflow-y-auto text-xs"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>
