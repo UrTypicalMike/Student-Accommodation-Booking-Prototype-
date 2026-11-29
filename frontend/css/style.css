@@ -1,0 +1,13 @@
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+}
