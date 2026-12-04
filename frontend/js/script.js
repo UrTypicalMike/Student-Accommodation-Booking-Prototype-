@@ -374,60 +374,74 @@ function renderAccountTab() {
   container.innerHTML = myBookings.map((b) => {
     const room = getRoom(b.roomId);
     const hostel = room ? getHostel(room.hostelId) : null;
-    const isPaid = b.status === 'Confirmed';
+    const isConfirmed = b.status === 'Confirmed';
+    const isSubmitted = b.status === 'Payment Submitted';
     return `
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-1">
           <div class="flex items-center gap-2">
             <span class="font-mono text-xs font-bold text-slate-900">${b.id}</span>
-            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${b.status}</span>
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full ${isConfirmed ? 'bg-emerald-100 text-emerald-800' : isSubmitted ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}">${b.status}</span>
           </div>
           <p class="text-sm font-bold text-slate-900">${hostel ? hostel.name : 'Hostel'} — Room ${room ? room.roomNumber : ''}</p>
           <p class="text-xs text-slate-600">Amount: ${formatNaira(b.amount)} ${b.reference ? `• Ref: <span class="font-mono">${b.reference}</span>` : ''}</p>
+          ${isSubmitted ? '<p class="text-xs text-blue-700">Your reference has been submitted and is awaiting manager verification.</p>' : ''}
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          ${!isPaid ? `
-            <input id="ref-${b.id}" type="text" placeholder="Ref e.g. REF-2026" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs w-36" />
-            <button type="button" onclick="confirmBookingPayment('${b.id}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition">
-              Verify Payment
+          ${b.status === 'Pending Payment' ? `
+            <input id="ref-${b.id}" type="text" maxlength="60" placeholder="Enter payment reference" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs w-44" />
+            <button type="button" onclick="submitPaymentReference('${b.id}')" class="px-3.5 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition">
+              Submit Reference
             </button>
-          ` : `
+          ` : isConfirmed ? `
             <button type="button" onclick="openReceipt('${b.id}')" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
               View Receipt
             </button>
-          `}
+          ` : ''}
         </div>
       </div>
     `;
   }).join('');
 }
 
-function confirmBookingPayment(bookingId) {
+function submitPaymentReference(bookingId) {
   if (!isStudentSignedIn()) {
     openAuthModal('student');
     return;
   }
+
+  const booking = state.bookings.find(
+    (b) => b.id === bookingId && b.studentEmail === state.currentStudentEmail
+  );
+  if (!booking || booking.status !== 'Pending Payment') return;
+
   const input = document.getElementById(`ref-${bookingId}`);
-  const ref = (input?.value || '').trim() || `SIM-${Date.now().toString().slice(-6)}`;
-  const booking = state.bookings.find((b) => b.id === bookingId);
-  if (!booking) return;
+  const ref = (input?.value || '').trim();
 
-  booking.status = 'Confirmed';
+  if (!ref) {
+    showToast('Please enter your payment reference before submitting.', 'error');
+    input?.focus();
+    return;
+  }
+
   booking.reference = ref;
-  booking.paidAt = new Date().toLocaleString();
-
-  const room = getRoom(booking.roomId);
-  if (room) room.status = 'Booked';
-
-  addLog(`Payment verified for ${booking.id} (Ref: ${ref}); room ${room?.roomNumber || ''} marked Booked.`);
-  showToast(`Payment confirmed for ${booking.id}! Receipt ready.`, 'success');
+  booking.status = 'Payment Submitted';
+  addLog(`Payment reference submitted for booking ${booking.id}.`);
+  showToast('Payment reference submitted. Awaiting manager verification.', 'success');
   renderAll();
-  openReceipt(booking.id);
 }
 
 function openReceipt(bookingId) {
   const booking = state.bookings.find((b) => b.id === bookingId);
   if (!booking) return;
+  if (booking.status !== 'Confirmed') {
+    showToast('A receipt will be available after the manager verifies your payment.', 'error');
+    return;
+  }
+  if (isStudentSignedIn() && booking.studentEmail !== state.currentStudentEmail) {
+    showToast('You can only view receipts for your own bookings.', 'error');
+    return;
+  }
   const student = getStudent(booking.studentEmail) || { name: 'Student', regNo: 'N/A' };
   const room = getRoom(booking.roomId);
   const hostel = room ? getHostel(room.hostelId) : null;
@@ -456,19 +470,20 @@ function renderManagerTab() {
       const hostel = room ? getHostel(room.hostelId) : null;
       const student = getStudent(b.studentEmail) || { name: 'Student', regNo: 'N/A' };
       const isConfirmed = b.status === 'Confirmed';
+      const isSubmitted = b.status === 'Payment Submitted';
       return `
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div>
             <span class="font-mono font-bold text-slate-900">${b.id}</span> •
             <span class="font-semibold text-slate-800">${student.name} (${student.regNo})</span>
             <p class="text-slate-600 font-medium mt-0.5">${hostel?.name || ''} — Room ${room?.roomNumber || ''} (${formatNaira(b.amount)})</p>
-            <p class="text-slate-500">Status: <strong class="${isConfirmed ? 'text-emerald-700' : 'text-amber-700'}">${b.status}</strong> ${b.reference ? `• Ref: ${b.reference}` : ''}</p>
+            <p class="text-slate-500">Status: <strong class="${isConfirmed ? 'text-emerald-700' : isSubmitted ? 'text-blue-700' : 'text-amber-700'}">${b.status}</strong> ${b.reference ? `• Ref: ${b.reference}` : ''}</p>
           </div>
           <div class="flex gap-2">
-            ${!isConfirmed ? `
-              <button type="button" onclick="approveBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition">Approve &amp; Confirm</button>
+            ${isSubmitted ? `
+              <button type="button" onclick="approveBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition">Approve Payment</button>
             ` : ''}
-            <button type="button" onclick="releaseBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 transition">Release Booking</button>
+            ${!isConfirmed ? `<button type="button" onclick="releaseBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 transition">Release Booking</button>` : ''}
           </div>
         </div>
       `;
@@ -501,15 +516,25 @@ function renderManagerTab() {
 }
 
 function approveBookingByManager(bookingId) {
+  if (!['manager', 'admin'].includes(state.authenticatedRole)) {
+    showToast('Only a manager or administrator can verify payments.', 'error');
+    return;
+  }
+
   const b = state.bookings.find((x) => x.id === bookingId);
-  if (!b) return;
+  if (!b || b.status !== 'Payment Submitted' || !b.reference) {
+    showToast('There is no submitted payment reference to verify for this booking.', 'error');
+    return;
+  }
+
   b.status = 'Confirmed';
-  if (!b.reference) b.reference = `MGR-VERIFIED-${Date.now().toString().slice(-4)}`;
   b.paidAt = new Date().toLocaleString();
+
   const r = getRoom(b.roomId);
   if (r) r.status = 'Booked';
-  addLog(`Manager verified booking ${b.id}; Room ${r?.roomNumber || ''} marked Booked.`);
-  showToast(`Booking ${b.id} approved by Manager.`, 'success');
+
+  addLog(`Manager verified payment for ${b.id} (Ref: ${b.reference}); Room ${r?.roomNumber || ''} marked Booked.`);
+  showToast(`Payment for ${b.id} approved. The student can now view the receipt.`, 'success');
   renderAll();
 }
 
