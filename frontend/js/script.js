@@ -47,6 +47,18 @@ const getHostel = (id) => state.hostels.find((h) => h.id === id);
 const getRoom = (id) => state.rooms.find((r) => r.id === id);
 const getStudent = (email) => state.students.find((s) => s.email === email) || null;
 const isStudentSignedIn = () => state.authenticatedRole === 'student' && Boolean(state.currentStudentEmail);
+const isAdmin = () => state.authenticatedRole === 'admin';
+const isCurrentManager = (hostel) =>
+  Boolean(hostel && state.authenticatedRole === 'manager' &&
+    hostel.managerEmail?.toLowerCase() === state.authenticatedUser?.email?.toLowerCase());
+const canManageHostel = (hostel) => isAdmin() || isCurrentManager(hostel);
+const getManagedHostels = () =>
+  isAdmin() ? state.hostels : state.hostels.filter(isCurrentManager);
+const canManageRoom = (room) => canManageHostel(room ? getHostel(room.hostelId) : null);
+const canManageBooking = (booking) => {
+  const room = booking ? getRoom(booking.roomId) : null;
+  return canManageRoom(room);
+};
 
 function showToast(message, type = 'info') {
   const banner = document.getElementById('toastBanner');
@@ -149,7 +161,7 @@ function openAuthModal(targetRole = 'student', pendingRoomId = null) {
   } else if (targetRole === 'manager') {
     titleEl.textContent = 'Hostel Manager Sign In';
     subtitleEl.textContent = 'Sign in with a Hostel Manager account to manage rooms and availability.';
-    emailInput.value = 'manager@favourcourt.ng';
+    emailInput.value = 'manager@victoryannex.ng';
   } else {
     titleEl.textContent = 'Administrator Sign In';
     subtitleEl.textContent = 'Sign in with an Administrator account to approve hostels and inspect logs.';
@@ -458,14 +470,19 @@ function openReceipt(bookingId) {
 }
 
 function renderManagerTab() {
+  if (!['manager', 'admin'].includes(state.authenticatedRole)) return;
+  const managedHostels = getManagedHostels();
   const select = document.getElementById('mgrHostelSelect');
-  select.innerHTML = state.hostels.map((h) => `<option value="${h.id}">${h.name} (${h.location}) ${h.approved ? '• Approved' : '• Pending'}</option>`).join('');
+  select.innerHTML = managedHostels.length
+    ? managedHostels.map((h) => `<option value="${h.id}">${h.name} (${h.location}) ${h.approved ? '• Approved' : '• Pending'}</option>`).join('')
+    : '<option value="" selected disabled>No hostels assigned — create a new hostel</option>';
 
+  const managerBookings = state.bookings.filter((b) => canManageBooking(b));
   const reqList = document.getElementById('managerRequestsList');
-  if (!state.bookings.length) {
-    reqList.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">No active student booking requests.</div>`;
+  if (!managerBookings.length) {
+    reqList.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">No booking requests for your hostels.</div>`;
   } else {
-    reqList.innerHTML = state.bookings.map((b) => {
+    reqList.innerHTML = managerBookings.map((b) => {
       const room = getRoom(b.roomId);
       const hostel = room ? getHostel(room.hostelId) : null;
       const student = getStudent(b.studentEmail) || { name: 'Student', regNo: 'N/A' };
@@ -480,9 +497,7 @@ function renderManagerTab() {
             <p class="text-slate-500">Status: <strong class="${isConfirmed ? 'text-emerald-700' : isSubmitted ? 'text-blue-700' : 'text-amber-700'}">${b.status}</strong> ${b.reference ? `• Ref: ${b.reference}` : ''}</p>
           </div>
           <div class="flex gap-2">
-            ${isSubmitted ? `
-              <button type="button" onclick="approveBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition">Approve Payment</button>
-            ` : ''}
+            ${isSubmitted ? `<button type="button" onclick="approveBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition">Approve Payment</button>` : ''}
             ${!isConfirmed ? `<button type="button" onclick="releaseBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 transition">Release Booking</button>` : ''}
           </div>
         </div>
@@ -491,7 +506,13 @@ function renderManagerTab() {
   }
 
   const roomList = document.getElementById('managerRoomsList');
-  roomList.innerHTML = state.rooms.map((room) => {
+  const managedRooms = state.rooms.filter((room) => canManageRoom(room));
+  if (!managedRooms.length) {
+    roomList.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">No room listings assigned to your account yet.</div>`;
+    return;
+  }
+
+  roomList.innerHTML = managedRooms.map((room) => {
     const hostel = getHostel(room.hostelId);
     return `
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -500,15 +521,9 @@ function renderManagerTab() {
           <p class="text-xs text-slate-600">${hostel?.location || ''} • ${formatNaira(room.rent)} • Status: <strong>${room.status}</strong></p>
         </div>
         <div class="flex gap-2">
-          <button type="button" onclick="openEditRoomModal(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">
-            Edit
-          </button>
-          <button type="button" onclick="cycleRoomStatus(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">
-            Cycle Status
-          </button>
-          <button type="button" onclick="deleteRoomListing(${room.id})" class="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition">
-            Delete
-          </button>
+          <button type="button" onclick="openEditRoomModal(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">Edit</button>
+          <button type="button" onclick="cycleRoomStatus(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">Cycle Status</button>
+          <button type="button" onclick="deleteRoomListing(${room.id})" class="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition">Delete</button>
         </div>
       </div>
     `;
@@ -522,7 +537,11 @@ function approveBookingByManager(bookingId) {
   }
 
   const b = state.bookings.find((x) => x.id === bookingId);
-  if (!b || b.status !== 'Payment Submitted' || !b.reference) {
+  if (!b || !canManageBooking(b)) {
+    showToast('You can only manage bookings for hostels assigned to your account.', 'error');
+    return;
+  }
+  if (b.status !== 'Payment Submitted' || !b.reference) {
     showToast('There is no submitted payment reference to verify for this booking.', 'error');
     return;
   }
@@ -539,9 +558,17 @@ function approveBookingByManager(bookingId) {
 }
 
 function releaseBookingByManager(bookingId) {
+  if (!['manager', 'admin'].includes(state.authenticatedRole)) {
+    showToast('Only a manager or administrator can release bookings.', 'error');
+    return;
+  }
   const idx = state.bookings.findIndex((x) => x.id === bookingId);
   if (idx === -1) return;
   const b = state.bookings[idx];
+  if (!canManageBooking(b)) {
+    showToast('You can only manage bookings for hostels assigned to your account.', 'error');
+    return;
+  }
   const r = getRoom(b.roomId);
   if (r) r.status = 'Available';
   state.bookings.splice(idx, 1);
@@ -553,6 +580,10 @@ function releaseBookingByManager(bookingId) {
 function openEditRoomModal(roomId) {
   const r = getRoom(roomId);
   if (!r) return;
+  if (!canManageRoom(r)) {
+    showToast('You can only edit rooms belonging to your hostels.', 'error');
+    return;
+  }
   document.getElementById('editRoomId').value = r.id;
   document.getElementById('editRoomNumber').value = r.roomNumber;
   document.getElementById('editRoomType').value = r.roomType;
@@ -568,6 +599,10 @@ function closeEditRoomModal() {
 function cycleRoomStatus(roomId) {
   const room = getRoom(roomId);
   if (!room) return;
+  if (!canManageRoom(room)) {
+    showToast('You can only update rooms belonging to your hostels.', 'error');
+    return;
+  }
   const order = ['Available', 'Reserved', 'Booked'];
   room.status = order[(order.indexOf(room.status) + 1) % order.length];
   addLog(`Manager updated ${room.roomNumber} status to ${room.status}.`);
@@ -578,6 +613,10 @@ function deleteRoomListing(roomId) {
   const idx = state.rooms.findIndex((r) => r.id === roomId);
   if (idx === -1) return;
   const r = state.rooms[idx];
+  if (!canManageRoom(r)) {
+    showToast('You can only delete rooms belonging to your hostels.', 'error');
+    return;
+  }
   state.rooms.splice(idx, 1);
   state.bookings = state.bookings.filter((b) => b.roomId !== roomId);
   addLog(`Manager deleted room ${r.roomNumber}.`);
@@ -642,7 +681,7 @@ document.querySelectorAll('.quick-demo-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const role = btn.dataset.demoRole;
     document.getElementById('authTargetRole').value = role;
-    if (role === 'manager') document.getElementById('authEmailInput').value = 'manager@favourcourt.ng';
+    if (role === 'manager') document.getElementById('authEmailInput').value = 'manager@victoryannex.ng';
     else if (role === 'admin') document.getElementById('authEmailInput').value = 'admin@unizik.edu.ng';
     else document.getElementById('authEmailInput').value = 'chidi.okafor@stu.unizik.edu.ng';
   });
@@ -660,6 +699,11 @@ document.getElementById('editRoomForm').addEventListener('submit', (e) => {
   const roomId = Number(document.getElementById('editRoomId').value);
   const r = getRoom(roomId);
   if (!r) return;
+  if (!canManageRoom(r)) {
+    showToast('You can only edit rooms belonging to your hostels.', 'error');
+    closeEditRoomModal();
+    return;
+  }
   r.roomNumber = document.getElementById('editRoomNumber').value.trim();
   r.roomType = document.getElementById('editRoomType').value;
   r.rent = Number(document.getElementById('editRentAmount').value);
@@ -758,8 +802,22 @@ document.getElementById('managerAddRoomForm').addEventListener('submit', (e) => 
     const location = document.getElementById('newHostelLocation').value;
     const address = document.getElementById('newHostelAddress').value.trim() || `${location}, Awka`;
     hostelId = Math.max(0, ...state.hostels.map((h) => h.id)) + 1;
-    state.hostels.push({ id: hostelId, name, location, address, manager: 'Current Manager', approved: false });
-    addLog(`New hostel "${name}" created in ${location} (awaiting Admin approval).`);
+    state.hostels.push({
+      id: hostelId,
+      name,
+      location,
+      address,
+      manager: state.authenticatedUser?.name || 'Hostel Manager',
+      managerEmail: state.authenticatedUser?.email || '',
+      approved: false,
+    });
+    addLog(`New hostel "${name}" created by ${state.authenticatedUser?.email || 'manager'} in ${location} (awaiting Admin approval).`);
+  } else {
+    const selectedHostel = getHostel(hostelId);
+    if (!selectedHostel || !canManageHostel(selectedHostel)) {
+      showToast('Please select a hostel assigned to your manager account, or create a new hostel.', 'error');
+      return;
+    }
   }
 
   const roomNumber = document.getElementById('mgrRoomNumber').value.trim();
