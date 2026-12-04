@@ -189,7 +189,7 @@ function handleRoleAuthenticate(targetRole, email) {
     showToast('Signed in as Hostel Manager.', 'success');
     closeAuthModal();
     updateSessionHeader();
-    switchTab('manager');
+    switchTab('manager'); 
     return;
   }
 
