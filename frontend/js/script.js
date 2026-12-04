@@ -2,9 +2,10 @@ const INITIAL_STATE = {
   activeRole: 'student', // 'student', 'manager', 'admin'
   authenticatedRole: null, // null, 'student', 'manager', 'admin'
   authenticatedUser: null, // user object or null
+  pendingRoomId: null, // roomId to book after logging in as student
   activeTab: 'search',
   authMode: 'login',
-  currentStudentEmail: 'chidi.okafor@stu.unizik.edu.ng',
+  currentStudentEmail: null,
   students: [
     { name: 'Chidi Okafor', regNo: '2024934012', email: 'chidi.okafor@stu.unizik.edu.ng', phone: '0803 111 2233' },
     { name: 'Adaeze Nwosu', regNo: '2024934045', email: 'adaeze.nwosu@stu.unizik.edu.ng', phone: '0806 444 5566' },
@@ -34,7 +35,7 @@ const INITIAL_STATE = {
     },
   ],
   logs: [
-    'System initialized in Student Public Access Mode.',
+    'System initialized in Student Guest Browse Mode (login required for booking & payments).',
     'Booking BK-9001 created for Adaeze Nwosu on RM-305 (Reserved).',
   ],
 };
@@ -44,7 +45,8 @@ let state = structuredClone(INITIAL_STATE);
 const formatNaira = (amount) => '₦' + Number(amount).toLocaleString('en-NG');
 const getHostel = (id) => state.hostels.find((h) => h.id === id);
 const getRoom = (id) => state.rooms.find((r) => r.id === id);
-const getStudent = (email) => state.students.find((s) => s.email === email) || state.students[0];
+const getStudent = (email) => state.students.find((s) => s.email === email) || null;
+const isStudentSignedIn = () => state.authenticatedRole === 'student' && Boolean(state.currentStudentEmail);
 
 function showToast(message, type = 'info') {
   const banner = document.getElementById('toastBanner');
@@ -68,29 +70,40 @@ function addLog(entry) {
 function updateSessionHeader() {
   const roleBadge = document.getElementById('activeRoleBadge');
   const userLabel = document.getElementById('authenticatedUserLabel');
-  const openAuthBtn = document.getElementById('openRoleAuthBtn');
+  const openStudentBtn = document.getElementById('openStudentAuthBtn');
+  const openStaffBtn = document.getElementById('openRoleAuthBtn');
   const signOutBtn = document.getElementById('signOutRoleBtn');
+  const accountLockIcon = document.getElementById('accountLockIcon');
   const mgrLockIcon = document.getElementById('managerLockIcon');
   const adminLockIcon = document.getElementById('adminLockIcon');
 
   roleBadge.textContent = state.activeRole.toUpperCase();
 
-  if (state.authenticatedRole) {
+  if (state.authenticatedRole && state.authenticatedUser) {
     userLabel.textContent = `${state.authenticatedUser.name} (${state.authenticatedRole.toUpperCase()})`;
-    openAuthBtn.classList.add('hidden');
+    openStudentBtn.classList.add('hidden');
+    openStaffBtn.classList.add('hidden');
     signOutBtn.classList.remove('hidden');
   } else {
-    userLabel.textContent = 'Public Student Search';
-    openAuthBtn.classList.remove('hidden');
+    userLabel.textContent = 'Guest Browser';
+    openStudentBtn.classList.remove('hidden');
+    openStaffBtn.classList.remove('hidden');
     signOutBtn.classList.add('hidden');
   }
 
+  accountLockIcon.textContent = isStudentSignedIn() ? '🔓' : '🔒';
   mgrLockIcon.textContent = state.authenticatedRole === 'manager' || state.authenticatedRole === 'admin' ? '🔓' : '🔒';
   adminLockIcon.textContent = state.authenticatedRole === 'admin' ? '🔓' : '🔒';
 }
 
 function switchTab(tab) {
-  if ((tab === 'manager' && state.authenticatedRole !== 'manager' && state.authenticatedRole !== 'admin')) {
+  if (tab === 'account' && !isStudentSignedIn()) {
+    showToast('Student sign-in is required to view bookings, payments, or receipts.', 'error');
+    openAuthModal('student');
+    return;
+  }
+
+  if (tab === 'manager' && state.authenticatedRole !== 'manager' && state.authenticatedRole !== 'admin') {
     showToast('Hostel Manager authentication required. Please sign in first.', 'error');
     openAuthModal('manager');
     return;
@@ -117,16 +130,31 @@ function switchTab(tab) {
   renderAll();
 }
 
-function openAuthModal(targetRole = 'manager') {
+function openAuthModal(targetRole = 'student', pendingRoomId = null) {
+  state.pendingRoomId = pendingRoomId;
   const modal = document.getElementById('roleAuthModal');
   const roleSelect = document.getElementById('authTargetRole');
   const emailInput = document.getElementById('authEmailInput');
+  const titleEl = document.getElementById('roleModalTitle');
+  const subtitleEl = document.getElementById('roleModalSubtitle');
 
   roleSelect.value = targetRole;
 
-  if (targetRole === 'manager') emailInput.value = 'manager@favourcourt.ng';
-  else if (targetRole === 'admin') emailInput.value = 'admin@unizik.edu.ng';
-  else emailInput.value = 'chidi.okafor@stu.unizik.edu.ng';
+  if (targetRole === 'student') {
+    titleEl.textContent = 'Student Sign In';
+    subtitleEl.textContent = pendingRoomId
+      ? 'Sign in with a student account to lock this room and proceed to payment.'
+      : 'Sign in with a student account to manage bookings, verify payments, and view receipts.';
+    emailInput.value = 'chidi.okafor@stu.unizik.edu.ng';
+  } else if (targetRole === 'manager') {
+    titleEl.textContent = 'Hostel Manager Sign In';
+    subtitleEl.textContent = 'Sign in with a Hostel Manager account to manage rooms and availability.';
+    emailInput.value = 'manager@favourcourt.ng';
+  } else {
+    titleEl.textContent = 'Administrator Sign In';
+    subtitleEl.textContent = 'Sign in with an Administrator account to approve hostels and inspect logs.';
+    emailInput.value = 'admin@unizik.edu.ng';
+  }
 
   modal.classList.remove('hidden');
 }
@@ -136,46 +164,83 @@ function closeAuthModal() {
 }
 
 function handleRoleAuthenticate(targetRole, email) {
+  const roomToBookAfterLogin = state.pendingRoomId;
+  state.pendingRoomId = null;
+
   if (targetRole === 'admin') {
     state.authenticatedRole = 'admin';
     state.authenticatedUser = { name: 'UNIZIK System Admin', email };
     state.activeRole = 'admin';
+    state.currentStudentEmail = null;
     addLog(`Authenticated as System Administrator (${email}).`);
     showToast('Signed in as Administrator.', 'success');
-  } else if (targetRole === 'manager') {
+    closeAuthModal();
+    updateSessionHeader();
+    switchTab('admin');
+    return;
+  }
+
+  if (targetRole === 'manager') {
     state.authenticatedRole = 'manager';
     state.authenticatedUser = { name: 'Hostel Manager', email };
     state.activeRole = 'manager';
+    state.currentStudentEmail = null;
     addLog(`Authenticated as Hostel Manager (${email}).`);
     showToast('Signed in as Hostel Manager.', 'success');
-  } else {
-    state.authenticatedRole = 'student';
-    state.authenticatedUser = getStudent(email);
-    state.activeRole = 'student';
-    state.currentStudentEmail = email;
-    addLog(`Signed in as Student (${email}).`);
-    showToast(`Signed in as ${state.authenticatedUser.name}.`, 'success');
+    closeAuthModal();
+    updateSessionHeader();
+    switchTab('manager');
+    return;
   }
+
+  let student = getStudent(email);
+  if (!student) {
+    student = { name: email.split('@')[0] || 'Student', regNo: '2024934999', email, phone: '0800 000 0000' };
+    state.students.push(student);
+  }
+  state.authenticatedRole = 'student';
+  state.authenticatedUser = student;
+  state.activeRole = 'student';
+  state.currentStudentEmail = student.email;
+  addLog(`Student signed in: ${student.name} (${student.email}).`);
+  showToast(`Signed in as ${student.name}.`, 'success');
 
   closeAuthModal();
   updateSessionHeader();
-  switchTab(targetRole === 'student' ? 'search' : targetRole);
+
+  if (roomToBookAfterLogin) {
+    renderAll();
+    handleBookRoom(roomToBookAfterLogin);
+    return;
+  }
+
+  switchTab('account');
 }
 
 function handleSignOut() {
   const prev = state.authenticatedUser?.name || 'User';
   state.authenticatedRole = null;
   state.authenticatedUser = null;
+  state.currentStudentEmail = null;
+  state.pendingRoomId = null;
   state.activeRole = 'student';
-  addLog(`${prev} signed out. Defaulted to Student public search.`);
-  showToast('Signed out successfully. Returned to Public Student mode.', 'info');
+  document.getElementById('receiptCardContainer').classList.add('hidden');
+  addLog(`${prev} signed out. Returned to Student guest browsing mode.`);
+  showToast('Signed out. You can still browse rooms freely; sign in to book or pay.', 'info');
   updateSessionHeader();
   switchTab('search');
 }
 
 function renderSearchTab() {
-  const student = getStudent(state.currentStudentEmail);
-  document.getElementById('currentUserBadge').textContent = state.authenticatedUser ? `${state.authenticatedUser.name}` : 'Public Guest Search';
+  const badgeEl = document.getElementById('currentUserBadge');
+  if (isStudentSignedIn()) {
+    const student = getStudent(state.currentStudentEmail);
+    badgeEl.textContent = `${student.name} (${student.regNo})`;
+  } else if (state.authenticatedUser) {
+    badgeEl.textContent = `${state.authenticatedUser.name} (${state.authenticatedRole.toUpperCase()})`;
+  } else {
+    badgeEl.textContent = 'Guest Browser (Browse Only)';
+  }
 
   const loc = document.getElementById('filterLocation').value;
   const maxPrice = Number(document.getElementById('filterMaxPriceInput').value) || 500000;
@@ -240,7 +305,7 @@ function renderSearchTab() {
                 : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
             }"
           >
-            ${isAvailable ? 'Book & Lock Room' : 'Room Unavailable'}
+            ${isAvailable ? (isStudentSignedIn() ? 'Book & Lock Room' : 'Login to Book') : 'Room Unavailable'}
           </button>
         </div>
       </div>
@@ -249,6 +314,12 @@ function renderSearchTab() {
 }
 
 function handleBookRoom(roomId) {
+  if (!isStudentSignedIn()) {
+    showToast('Please sign in with a student account first to book and lock a room.', 'info');
+    openAuthModal('student', roomId);
+    return;
+  }
+
   const room = getRoom(roomId);
   const hostel = getHostel(room.hostelId);
 
@@ -278,6 +349,17 @@ function handleBookRoom(roomId) {
 }
 
 function renderAccountTab() {
+  if (!isStudentSignedIn()) {
+    document.getElementById('studentSessionSummary').textContent = 'Not Signed In';
+    document.getElementById('studentBookingsList').innerHTML = `
+      <div class="rounded-xl border border-amber-200 bg-amber-50 p-6 text-center space-y-2">
+        <p class="text-sm font-bold text-amber-900">Student Sign-In Required</p>
+        <p class="text-xs text-amber-800">Sign in or register on the left to view your locked rooms, submit payment references, and print receipts.</p>
+      </div>
+    `;
+    return;
+  }
+
   const student = getStudent(state.currentStudentEmail);
   document.getElementById('studentSessionSummary').textContent = `${student.name} • ${student.regNo}`;
 
@@ -321,6 +403,10 @@ function renderAccountTab() {
 }
 
 function confirmBookingPayment(bookingId) {
+  if (!isStudentSignedIn()) {
+    openAuthModal('student');
+    return;
+  }
   const input = document.getElementById(`ref-${bookingId}`);
   const ref = (input?.value || '').trim() || `SIM-${Date.now().toString().slice(-6)}`;
   const booking = state.bookings.find((b) => b.id === bookingId);
@@ -342,7 +428,7 @@ function confirmBookingPayment(bookingId) {
 function openReceipt(bookingId) {
   const booking = state.bookings.find((b) => b.id === bookingId);
   if (!booking) return;
-  const student = getStudent(booking.studentEmail);
+  const student = getStudent(booking.studentEmail) || { name: 'Student', regNo: 'N/A' };
   const room = getRoom(booking.roomId);
   const hostel = room ? getHostel(room.hostelId) : null;
 
@@ -435,6 +521,7 @@ function renderAll() {
 }
 
 // Event Listeners
+document.getElementById('openStudentAuthBtn').addEventListener('click', () => openAuthModal('student'));
 document.getElementById('openRoleAuthBtn').addEventListener('click', () => openAuthModal('manager'));
 document.getElementById('closeRoleAuthModalBtn').addEventListener('click', closeAuthModal);
 document.getElementById('signOutRoleBtn').addEventListener('click', handleSignOut);
@@ -505,15 +592,7 @@ document.getElementById('authModeRegister').addEventListener('click', () => {
 document.getElementById('studentLoginForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const email = document.getElementById('loginEmail').value.trim().toLowerCase();
-  let student = state.students.find((s) => s.email.toLowerCase() === email);
-  if (!student) {
-    student = { name: email.split('@')[0], regNo: '2024934999', email, phone: '0800 000 0000' };
-    state.students.push(student);
-  }
-  state.currentStudentEmail = student.email;
-  addLog(`Student signed in: ${student.name} (${student.email}).`);
-  showToast(`Signed in as ${student.name}.`, 'success');
-  renderAll();
+  handleRoleAuthenticate('student', email);
 });
 
 document.getElementById('studentRegisterForm').addEventListener('submit', (e) => {
@@ -531,8 +610,12 @@ document.getElementById('studentRegisterForm').addEventListener('submit', (e) =>
     state.students.push({ name, regNo, email, phone });
   }
   state.currentStudentEmail = email;
+  state.authenticatedRole = 'student';
+  state.authenticatedUser = getStudent(email);
+  state.activeRole = 'student';
   addLog(`New student account registered: ${name} (${regNo}).`);
   showToast(`Account created and signed in as ${name}.`, 'success');
+  updateSessionHeader();
   renderAll();
 });
 
