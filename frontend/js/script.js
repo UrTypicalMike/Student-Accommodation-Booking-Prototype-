@@ -687,7 +687,7 @@ document.getElementById('authModeLogin').addEventListener('click', () => {
 document.getElementById('authModeRegister').addEventListener('click', () => {
   document.getElementById('studentLoginForm').classList.add('hidden');
   document.getElementById('studentRegisterForm').classList.remove('hidden');
-  document.getElementById('authModeRegister').className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold text-slate-600';
+  document.getElementById('authModeRegister').className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm';
   document.getElementById('authModeLogin').className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold text-slate-600';
 });
 
