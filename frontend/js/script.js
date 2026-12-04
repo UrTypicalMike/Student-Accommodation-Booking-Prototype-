@@ -1,5 +1,7 @@
 const INITIAL_STATE = {
-  activeRole: 'student',
+  activeRole: 'student', // 'student', 'manager', 'admin'
+  authenticatedRole: null, // null, 'student', 'manager', 'admin'
+  authenticatedUser: null, // user object or null
   activeTab: 'search',
   authMode: 'login',
   currentStudentEmail: 'chidi.okafor@stu.unizik.edu.ng',
@@ -8,10 +10,10 @@ const INITIAL_STATE = {
     { name: 'Adaeze Nwosu', regNo: '2024934045', email: 'adaeze.nwosu@stu.unizik.edu.ng', phone: '0806 444 5566' },
   ],
   hostels: [
-    { id: 1, name: 'Favour Court Lodge', location: 'Ifite', address: 'Behind Unizik Gate, Ifite Awka', manager: 'Mr. Obi', approved: true },
-    { id: 2, name: 'Heritage Student Villa', location: 'Amansea', address: 'Expressway Axis, Amansea', manager: 'Mrs. Eze', approved: true },
-    { id: 3, name: 'Victory Annex', location: 'Tempsite', address: 'Tempsite Layout, Awka', manager: 'Mr. Ugwu', approved: true },
-    { id: 4, name: 'Cedar Crest Residence', location: 'Ifite', address: 'School Road Extension, Ifite', manager: 'Mr. Nwankwo', approved: false },
+    { id: 1, name: 'Favour Court Lodge', location: 'Ifite', address: 'Behind Unizik Gate, Ifite Awka', manager: 'Mr. Obi', managerEmail: 'manager@favourcourt.ng', approved: true },
+    { id: 2, name: 'Heritage Student Villa', location: 'Amansea', address: 'Expressway Axis, Amansea', manager: 'Mrs. Eze', managerEmail: 'manager@heritagevilla.ng', approved: true },
+    { id: 3, name: 'Victory Annex', location: 'Tempsite', address: 'Tempsite Layout, Awka', manager: 'Mr. Ugwu', managerEmail: 'manager@victoryannex.ng', approved: true },
+    { id: 4, name: 'Cedar Crest Residence', location: 'Ifite', address: 'School Road Extension, Ifite', manager: 'Mr. Nwankwo', managerEmail: 'manager@cedarcrest.ng', approved: false },
   ],
   rooms: [
     { id: 101, hostelId: 1, roomNumber: 'RM-101', roomType: 'Single Self-Contain', rent: 240000, amenities: ['Steady Water', '24/7 Security', 'Tiled Floor'], status: 'Available' },
@@ -32,7 +34,7 @@ const INITIAL_STATE = {
     },
   ],
   logs: [
-    'System initialized with sample Ifite, Amansea, and Tempsite listings.',
+    'System initialized in Student Public Access Mode.',
     'Booking BK-9001 created for Adaeze Nwosu on RM-305 (Reserved).',
   ],
 };
@@ -63,36 +65,117 @@ function addLog(entry) {
   state.logs.unshift(`[${timestamp}] ${entry}`);
 }
 
-function setRole(role) {
-  state.activeRole = role;
-  document.querySelectorAll('.role-btn').forEach((btn) => {
-    const active = btn.dataset.role === role;
-    btn.className = `role-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-      active ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
-    }`;
-  });
-  if (role === 'manager') setTab('manager');
-  else if (role === 'admin') setTab('admin');
-  else renderAll();
+function updateSessionHeader() {
+  const roleBadge = document.getElementById('activeRoleBadge');
+  const userLabel = document.getElementById('authenticatedUserLabel');
+  const openAuthBtn = document.getElementById('openRoleAuthBtn');
+  const signOutBtn = document.getElementById('signOutRoleBtn');
+  const mgrLockIcon = document.getElementById('managerLockIcon');
+  const adminLockIcon = document.getElementById('adminLockIcon');
+
+  roleBadge.textContent = state.activeRole.toUpperCase();
+
+  if (state.authenticatedRole) {
+    userLabel.textContent = `${state.authenticatedUser.name} (${state.authenticatedRole.toUpperCase()})`;
+    openAuthBtn.classList.add('hidden');
+    signOutBtn.classList.remove('hidden');
+  } else {
+    userLabel.textContent = 'Public Student Search';
+    openAuthBtn.classList.remove('hidden');
+    signOutBtn.classList.add('hidden');
+  }
+
+  mgrLockIcon.textContent = state.authenticatedRole === 'manager' || state.authenticatedRole === 'admin' ? '🔓' : '🔒';
+  adminLockIcon.textContent = state.authenticatedRole === 'admin' ? '🔓' : '🔒';
 }
 
-function setTab(tab) {
+function switchTab(tab) {
+  if ((tab === 'manager' && state.authenticatedRole !== 'manager' && state.authenticatedRole !== 'admin')) {
+    showToast('Hostel Manager authentication required. Please sign in first.', 'error');
+    openAuthModal('manager');
+    return;
+  }
+
+  if (tab === 'admin' && state.authenticatedRole !== 'admin') {
+    showToast('Administrator privileges required. Please sign in with an Admin account.', 'error');
+    openAuthModal('admin');
+    return;
+  }
+
   state.activeTab = tab;
   document.querySelectorAll('.main-tab').forEach((btn) => {
     const active = btn.dataset.tab === tab;
-    btn.className = `main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition ${
+    btn.className = `main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5 ${
       active ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
     }`;
   });
+
   document.querySelectorAll('.tab-panel').forEach((panel) => {
     panel.classList.toggle('hidden', panel.id !== `tab-${tab}`);
   });
+
   renderAll();
+}
+
+function openAuthModal(targetRole = 'manager') {
+  const modal = document.getElementById('roleAuthModal');
+  const roleSelect = document.getElementById('authTargetRole');
+  const emailInput = document.getElementById('authEmailInput');
+
+  roleSelect.value = targetRole;
+
+  if (targetRole === 'manager') emailInput.value = 'manager@favourcourt.ng';
+  else if (targetRole === 'admin') emailInput.value = 'admin@unizik.edu.ng';
+  else emailInput.value = 'chidi.okafor@stu.unizik.edu.ng';
+
+  modal.classList.remove('hidden');
+}
+
+function closeAuthModal() {
+  document.getElementById('roleAuthModal').classList.add('hidden');
+}
+
+function handleRoleAuthenticate(targetRole, email) {
+  if (targetRole === 'admin') {
+    state.authenticatedRole = 'admin';
+    state.authenticatedUser = { name: 'UNIZIK System Admin', email };
+    state.activeRole = 'admin';
+    addLog(`Authenticated as System Administrator (${email}).`);
+    showToast('Signed in as Administrator.', 'success');
+  } else if (targetRole === 'manager') {
+    state.authenticatedRole = 'manager';
+    state.authenticatedUser = { name: 'Hostel Manager', email };
+    state.activeRole = 'manager';
+    addLog(`Authenticated as Hostel Manager (${email}).`);
+    showToast('Signed in as Hostel Manager.', 'success');
+  } else {
+    state.authenticatedRole = 'student';
+    state.authenticatedUser = getStudent(email);
+    state.activeRole = 'student';
+    state.currentStudentEmail = email;
+    addLog(`Signed in as Student (${email}).`);
+    showToast(`Signed in as ${state.authenticatedUser.name}.`, 'success');
+  }
+
+  closeAuthModal();
+  updateSessionHeader();
+  switchTab(targetRole === 'student' ? 'search' : targetRole);
+}
+
+function handleSignOut() {
+  const prev = state.authenticatedUser?.name || 'User';
+  state.authenticatedRole = null;
+  state.authenticatedUser = null;
+  state.activeRole = 'student';
+  addLog(`${prev} signed out. Defaulted to Student public search.`);
+  showToast('Signed out successfully. Returned to Public Student mode.', 'info');
+  updateSessionHeader();
+  switchTab('search');
 }
 
 function renderSearchTab() {
   const student = getStudent(state.currentStudentEmail);
-  document.getElementById('currentUserBadge').textContent = `${student.name} (${state.activeRole.toUpperCase()})`;
+  document.getElementById('currentUserBadge').textContent = state.authenticatedUser ? `${state.authenticatedUser.name}` : 'Public Guest Search';
 
   const loc = document.getElementById('filterLocation').value;
   const maxPrice = Number(document.getElementById('filterMaxPriceInput').value) || 500000;
@@ -168,6 +251,7 @@ function renderSearchTab() {
 function handleBookRoom(roomId) {
   const room = getRoom(roomId);
   const hostel = getHostel(room.hostelId);
+
   if (room.status !== 'Available') {
     const msg = `Double-allocation blocked: ${hostel.name} (${room.roomNumber}) is currently ${room.status}.`;
     addLog(msg);
@@ -343,14 +427,39 @@ function toggleHostelApproval(hostelId) {
 }
 
 function renderAll() {
+  updateSessionHeader();
   renderSearchTab();
   renderAccountTab();
-  renderManagerTab();
-  renderAdminTab();
+  if (state.authenticatedRole === 'manager' || state.authenticatedRole === 'admin') renderManagerTab();
+  if (state.authenticatedRole === 'admin') renderAdminTab();
 }
 
-document.querySelectorAll('.role-btn').forEach((btn) => btn.addEventListener('click', () => setRole(btn.dataset.role)));
-document.querySelectorAll('.main-tab').forEach((btn) => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
+// Event Listeners
+document.getElementById('openRoleAuthBtn').addEventListener('click', () => openAuthModal('manager'));
+document.getElementById('closeRoleAuthModalBtn').addEventListener('click', closeAuthModal);
+document.getElementById('signOutRoleBtn').addEventListener('click', handleSignOut);
+
+document.querySelectorAll('.quick-demo-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const role = btn.dataset.demoRole;
+    document.getElementById('authTargetRole').value = role;
+    if (role === 'manager') document.getElementById('authEmailInput').value = 'manager@favourcourt.ng';
+    else if (role === 'admin') document.getElementById('authEmailInput').value = 'admin@unizik.edu.ng';
+    else document.getElementById('authEmailInput').value = 'chidi.okafor@stu.unizik.edu.ng';
+  });
+});
+
+document.getElementById('roleLoginForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const targetRole = document.getElementById('authTargetRole').value;
+  const email = document.getElementById('authEmailInput').value.trim();
+  handleRoleAuthenticate(targetRole, email);
+});
+
+document.querySelectorAll('.main-tab').forEach((btn) => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
 document.getElementById('closeToastBtn').addEventListener('click', () => document.getElementById('toastBanner').classList.add('hidden'));
 document.getElementById('closeReceiptBtn').addEventListener('click', () => document.getElementById('receiptCardContainer').classList.add('hidden'));
 
@@ -358,8 +467,8 @@ document.getElementById('resetDemoBtn').addEventListener('click', () => {
   state = structuredClone(INITIAL_STATE);
   document.getElementById('receiptCardContainer').classList.add('hidden');
   showToast('Prototype state reset to default listings and bookings.', 'info');
-  setRole('student');
-  setTab('search');
+  updateSessionHeader();
+  switchTab('search');
 });
 
 const slider = document.getElementById('filterMaxPriceSlider');
@@ -375,6 +484,7 @@ priceInput.addEventListener('input', () => {
   priceLabel.textContent = formatNaira(priceInput.value);
   renderSearchTab();
 });
+
 ['filterLocation', 'filterStatus'].forEach((id) => document.getElementById(id).addEventListener('change', renderSearchTab));
 document.querySelectorAll('.amenity-cb').forEach((cb) => cb.addEventListener('change', renderSearchTab));
 
@@ -457,5 +567,6 @@ document.getElementById('managerAddRoomForm').addEventListener('submit', (e) => 
   renderAll();
 });
 
-setRole('student');
-setTab('search');
+// Initial boot
+updateSessionHeader();
+switchTab('search');
