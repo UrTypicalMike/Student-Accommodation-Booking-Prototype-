@@ -26,7 +26,7 @@ const INITIAL_STATE = {
   bookings: [
     {
       id: 'BK-9001',
-      studentEmail: 'adaeze.nwosu@stu.unizik.edu.ng',
+      studentEmail: 'chidi.okafor@stu.unizik.edu.ng',
       roomId: 104,
       amount: 110000,
       status: 'Pending Payment',
@@ -36,7 +36,7 @@ const INITIAL_STATE = {
   ],
   logs: [
     'System initialized in Student Guest Browse Mode.',
-    'Booking BK-9001 created for Adaeze Nwosu on RM-305 (Reserved).',
+    'Booking BK-9001 created for Chidi Okafor on RM-305 (Reserved).',
   ],
 };
 
