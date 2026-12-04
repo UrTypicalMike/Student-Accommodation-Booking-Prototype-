@@ -1,8 +1,8 @@
 const INITIAL_STATE = {
-  activeRole: 'student',
-  authenticatedRole: null,
-  authenticatedUser: null,
-  pendingRoomId: null,
+  activeRole: 'student', // 'student', 'manager', 'admin'
+  authenticatedRole: null, // null, 'student', 'manager', 'admin'
+  authenticatedUser: null, // user object or null
+  pendingRoomId: null, // roomId to book after logging in as student
   activeTab: 'search',
   authMode: 'login',
   currentStudentEmail: null,
@@ -35,7 +35,7 @@ const INITIAL_STATE = {
     },
   ],
   logs: [
-    'System initialized in Student Guest Browse Mode.',
+    'System initialized in Student Guest Browse Mode (login required for booking & payments).',
     'Booking BK-9001 created for Adaeze Nwosu on RM-305 (Reserved).',
   ],
 };
@@ -77,8 +77,7 @@ function updateSessionHeader() {
   const mgrLockIcon = document.getElementById('managerLockIcon');
   const adminLockIcon = document.getElementById('adminLockIcon');
 
-  const displayRole = state.authenticatedRole || state.activeRole || 'student';
-  roleBadge.textContent = displayRole.toUpperCase();
+  roleBadge.textContent = state.activeRole.toUpperCase();
 
   if (state.authenticatedRole && state.authenticatedUser) {
     userLabel.textContent = `${state.authenticatedUser.name} (${state.authenticatedRole.toUpperCase()})`;
@@ -95,20 +94,6 @@ function updateSessionHeader() {
   accountLockIcon.textContent = isStudentSignedIn() ? '🔓' : '🔒';
   mgrLockIcon.textContent = state.authenticatedRole === 'manager' || state.authenticatedRole === 'admin' ? '🔓' : '🔒';
   adminLockIcon.textContent = state.authenticatedRole === 'admin' ? '🔓' : '🔒';
-}
-
-function applyActiveTabVisibility(tab) {
-  state.activeTab = tab;
-  document.querySelectorAll('.main-tab').forEach((btn) => {
-    const active = btn.dataset.tab === tab;
-    btn.className = `main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5 ${
-      active ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-    }`;
-  });
-
-  document.querySelectorAll('.tab-panel').forEach((panel) => {
-    panel.classList.toggle('hidden', panel.id !== `tab-${tab}`);
-  });
 }
 
 function switchTab(tab) {
@@ -130,7 +115,18 @@ function switchTab(tab) {
     return;
   }
 
-  applyActiveTabVisibility(tab);
+  state.activeTab = tab;
+  document.querySelectorAll('.main-tab').forEach((btn) => {
+    const active = btn.dataset.tab === tab;
+    btn.className = `main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5 ${
+      active ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+    }`;
+  });
+
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.classList.toggle('hidden', panel.id !== `tab-${tab}`);
+  });
+
   renderAll();
 }
 
@@ -179,8 +175,8 @@ function handleRoleAuthenticate(targetRole, email) {
     addLog(`Authenticated as System Administrator (${email}).`);
     showToast('Signed in as Administrator.', 'success');
     closeAuthModal();
-    applyActiveTabVisibility('admin');
-    renderAll();
+    updateSessionHeader();
+    switchTab('admin');
     return;
   }
 
@@ -192,8 +188,8 @@ function handleRoleAuthenticate(targetRole, email) {
     addLog(`Authenticated as Hostel Manager (${email}).`);
     showToast('Signed in as Hostel Manager.', 'success');
     closeAuthModal();
-    applyActiveTabVisibility('manager');
-    renderAll();
+    updateSessionHeader();
+    switchTab('manager');
     return;
   }
 
@@ -210,16 +206,15 @@ function handleRoleAuthenticate(targetRole, email) {
   showToast(`Signed in as ${student.name}.`, 'success');
 
   closeAuthModal();
+  updateSessionHeader();
 
   if (roomToBookAfterLogin) {
-    applyActiveTabVisibility('search');
     renderAll();
     handleBookRoom(roomToBookAfterLogin);
     return;
   }
 
-  applyActiveTabVisibility('account');
-  renderAll();
+  switchTab('account');
 }
 
 function handleSignOut() {
@@ -232,8 +227,8 @@ function handleSignOut() {
   document.getElementById('receiptCardContainer').classList.add('hidden');
   addLog(`${prev} signed out. Returned to Student guest browsing mode.`);
   showToast('Signed out. You can still browse rooms freely; sign in to book or pay.', 'info');
-  applyActiveTabVisibility('search');
-  renderAll();
+  updateSessionHeader();
+  switchTab('search');
 }
 
 function renderSearchTab() {
@@ -452,36 +447,8 @@ function renderManagerTab() {
   const select = document.getElementById('mgrHostelSelect');
   select.innerHTML = state.hostels.map((h) => `<option value="${h.id}">${h.name} (${h.location}) ${h.approved ? '• Approved' : '• Pending'}</option>`).join('');
 
-  const reqList = document.getElementById('managerRequestsList');
-  if (!state.bookings.length) {
-    reqList.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">No active student booking requests.</div>`;
-  } else {
-    reqList.innerHTML = state.bookings.map((b) => {
-      const room = getRoom(b.roomId);
-      const hostel = room ? getHostel(room.hostelId) : null;
-      const student = getStudent(b.studentEmail) || { name: 'Student', regNo: 'N/A' };
-      const isConfirmed = b.status === 'Confirmed';
-      return `
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div>
-            <span class="font-mono font-bold text-slate-900">${b.id}</span> •
-            <span class="font-semibold text-slate-800">${student.name} (${student.regNo})</span>
-            <p class="text-slate-600 font-medium mt-0.5">${hostel?.name || ''} — Room ${room?.roomNumber || ''} (${formatNaira(b.amount)})</p>
-            <p class="text-slate-500">Status: <strong class="${isConfirmed ? 'text-emerald-700' : 'text-amber-700'}">${b.status}</strong> ${b.reference ? `• Ref: ${b.reference}` : ''}</p>
-          </div>
-          <div class="flex gap-2">
-            ${!isConfirmed ? `
-              <button type="button" onclick="approveBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition">Approve &amp; Confirm</button>
-            ` : ''}
-            <button type="button" onclick="releaseBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 transition">Release Booking</button>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  const roomList = document.getElementById('managerRoomsList');
-  roomList.innerHTML = state.rooms.map((room) => {
+  const list = document.getElementById('managerRoomsList');
+  list.innerHTML = state.rooms.map((room) => {
     const hostel = getHostel(room.hostelId);
     return `
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -489,60 +456,12 @@ function renderManagerTab() {
           <p class="text-sm font-bold text-slate-900">${hostel?.name || ''} — ${room.roomNumber} <span class="text-xs font-normal text-slate-500">(${room.roomType})</span></p>
           <p class="text-xs text-slate-600">${hostel?.location || ''} • ${formatNaira(room.rent)} • Status: <strong>${room.status}</strong></p>
         </div>
-        <div class="flex gap-2">
-          <button type="button" onclick="openEditRoomModal(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">
-            Edit
-          </button>
-          <button type="button" onclick="cycleRoomStatus(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">
-            Cycle Status
-          </button>
-          <button type="button" onclick="deleteRoomListing(${room.id})" class="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition">
-            Delete
-          </button>
-        </div>
+        <button type="button" onclick="cycleRoomStatus(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">
+          Cycle Status
+        </button>
       </div>
     `;
   }).join('');
-}
-
-function approveBookingByManager(bookingId) {
-  const b = state.bookings.find((x) => x.id === bookingId);
-  if (!b) return;
-  b.status = 'Confirmed';
-  if (!b.reference) b.reference = `MGR-VERIFIED-${Date.now().toString().slice(-4)}`;
-  b.paidAt = new Date().toLocaleString();
-  const r = getRoom(b.roomId);
-  if (r) r.status = 'Booked';
-  addLog(`Manager verified booking ${b.id}; Room ${r?.roomNumber || ''} marked Booked.`);
-  showToast(`Booking ${b.id} approved by Manager.`, 'success');
-  renderAll();
-}
-
-function releaseBookingByManager(bookingId) {
-  const idx = state.bookings.findIndex((x) => x.id === bookingId);
-  if (idx === -1) return;
-  const b = state.bookings[idx];
-  const r = getRoom(b.roomId);
-  if (r) r.status = 'Available';
-  state.bookings.splice(idx, 1);
-  addLog(`Manager released booking ${b.id}; Room ${r?.roomNumber || ''} restored to Available.`);
-  showToast(`Booking ${b.id} released; room restored to Available.`, 'info');
-  renderAll();
-}
-
-function openEditRoomModal(roomId) {
-  const r = getRoom(roomId);
-  if (!r) return;
-  document.getElementById('editRoomId').value = r.id;
-  document.getElementById('editRoomNumber').value = r.roomNumber;
-  document.getElementById('editRoomType').value = r.roomType;
-  document.getElementById('editRentAmount').value = r.rent;
-  document.getElementById('editAmenities').value = r.amenities.join(', ');
-  document.getElementById('editRoomModal').classList.remove('hidden');
-}
-
-function closeEditRoomModal() {
-  document.getElementById('editRoomModal').classList.add('hidden');
 }
 
 function cycleRoomStatus(roomId) {
@@ -551,17 +470,6 @@ function cycleRoomStatus(roomId) {
   const order = ['Available', 'Reserved', 'Booked'];
   room.status = order[(order.indexOf(room.status) + 1) % order.length];
   addLog(`Manager updated ${room.roomNumber} status to ${room.status}.`);
-  renderAll();
-}
-
-function deleteRoomListing(roomId) {
-  const idx = state.rooms.findIndex((r) => r.id === roomId);
-  if (idx === -1) return;
-  const r = state.rooms[idx];
-  state.rooms.splice(idx, 1);
-  state.bookings = state.bookings.filter((b) => b.roomId !== roomId);
-  addLog(`Manager deleted room ${r.roomNumber}.`);
-  showToast(`Room ${r.roomNumber} deleted.`, 'info');
   renderAll();
 }
 
@@ -608,18 +516,14 @@ function renderAll() {
   updateSessionHeader();
   renderSearchTab();
   renderAccountTab();
-  if (state.authenticatedRole === 'manager') {
-    renderManagerTab();
-  } else if (state.authenticatedRole === 'admin') {
-    if (state.activeTab === 'manager') renderManagerTab();
-    if (state.activeTab === 'admin') renderAdminTab();
-  }
+  if (state.authenticatedRole === 'manager' || state.authenticatedRole === 'admin') renderManagerTab();
+  if (state.authenticatedRole === 'admin') renderAdminTab();
 }
 
+// Event Listeners
 document.getElementById('openStudentAuthBtn').addEventListener('click', () => openAuthModal('student'));
 document.getElementById('openRoleAuthBtn').addEventListener('click', () => openAuthModal('manager'));
 document.getElementById('closeRoleAuthModalBtn').addEventListener('click', closeAuthModal);
-document.getElementById('closeEditRoomModalBtn').addEventListener('click', closeEditRoomModal);
 document.getElementById('signOutRoleBtn').addEventListener('click', handleSignOut);
 
 document.querySelectorAll('.quick-demo-btn').forEach((btn) => {
@@ -639,21 +543,6 @@ document.getElementById('roleLoginForm').addEventListener('submit', (e) => {
   handleRoleAuthenticate(targetRole, email);
 });
 
-document.getElementById('editRoomForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const roomId = Number(document.getElementById('editRoomId').value);
-  const r = getRoom(roomId);
-  if (!r) return;
-  r.roomNumber = document.getElementById('editRoomNumber').value.trim();
-  r.roomType = document.getElementById('editRoomType').value;
-  r.rent = Number(document.getElementById('editRentAmount').value);
-  r.amenities = document.getElementById('editAmenities').value.split(',').map((s) => s.trim()).filter(Boolean);
-  addLog(`Manager updated room ${r.roomNumber} details.`);
-  showToast(`Updated room ${r.roomNumber}.`, 'success');
-  closeEditRoomModal();
-  renderAll();
-});
-
 document.querySelectorAll('.main-tab').forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
@@ -665,8 +554,8 @@ document.getElementById('resetDemoBtn').addEventListener('click', () => {
   state = structuredClone(INITIAL_STATE);
   document.getElementById('receiptCardContainer').classList.add('hidden');
   showToast('Prototype state reset to default listings and bookings.', 'info');
-  applyActiveTabVisibility('search');
-  renderAll();
+  updateSessionHeader();
+  switchTab('search');
 });
 
 const slider = document.getElementById('filterMaxPriceSlider');
@@ -696,7 +585,7 @@ document.getElementById('authModeLogin').addEventListener('click', () => {
 document.getElementById('authModeRegister').addEventListener('click', () => {
   document.getElementById('studentLoginForm').classList.add('hidden');
   document.getElementById('studentRegisterForm').classList.remove('hidden');
-  document.getElementById('authModeRegister').className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold text-slate-600';
+  document.getElementById('authModeRegister').className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm';
   document.getElementById('authModeLogin').className = 'auth-mode-btn px-2.5 py-1 rounded-md font-semibold text-slate-600';
 });
 
@@ -726,7 +615,7 @@ document.getElementById('studentRegisterForm').addEventListener('submit', (e) =>
   state.activeRole = 'student';
   addLog(`New student account registered: ${name} (${regNo}).`);
   showToast(`Account created and signed in as ${name}.`, 'success');
-  applyActiveTabVisibility('account');
+  updateSessionHeader();
   renderAll();
 });
 
@@ -761,5 +650,6 @@ document.getElementById('managerAddRoomForm').addEventListener('submit', (e) => 
   renderAll();
 });
 
-applyActiveTabVisibility('search');
-renderAll();
+// Initial boot
+updateSessionHeader();
+switchTab('search');
