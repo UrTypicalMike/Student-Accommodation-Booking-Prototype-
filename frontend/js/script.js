@@ -77,7 +77,8 @@ function updateSessionHeader() {
   const mgrLockIcon = document.getElementById('managerLockIcon');
   const adminLockIcon = document.getElementById('adminLockIcon');
 
-  roleBadge.textContent = state.activeRole.toUpperCase();
+  const displayRole = state.authenticatedRole || state.activeRole || 'student';
+  roleBadge.textContent = displayRole.toUpperCase();
 
   if (state.authenticatedRole && state.authenticatedUser) {
     userLabel.textContent = `${state.authenticatedUser.name} (${state.authenticatedRole.toUpperCase()})`;
@@ -94,6 +95,20 @@ function updateSessionHeader() {
   accountLockIcon.textContent = isStudentSignedIn() ? '🔓' : '🔒';
   mgrLockIcon.textContent = state.authenticatedRole === 'manager' || state.authenticatedRole === 'admin' ? '🔓' : '🔒';
   adminLockIcon.textContent = state.authenticatedRole === 'admin' ? '🔓' : '🔒';
+}
+
+function applyActiveTabVisibility(tab) {
+  state.activeTab = tab;
+  document.querySelectorAll('.main-tab').forEach((btn) => {
+    const active = btn.dataset.tab === tab;
+    btn.className = `main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5 ${
+      active ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+    }`;
+  });
+
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.classList.toggle('hidden', panel.id !== `tab-${tab}`);
+  });
 }
 
 function switchTab(tab) {
@@ -115,18 +130,7 @@ function switchTab(tab) {
     return;
   }
 
-  state.activeTab = tab;
-  document.querySelectorAll('.main-tab').forEach((btn) => {
-    const active = btn.dataset.tab === tab;
-    btn.className = `main-tab px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition flex items-center gap-1.5 ${
-      active ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
-    }`;
-  });
-
-  document.querySelectorAll('.tab-panel').forEach((panel) => {
-    panel.classList.toggle('hidden', panel.id !== `tab-${tab}`);
-  });
-
+  applyActiveTabVisibility(tab);
   renderAll();
 }
 
@@ -175,8 +179,8 @@ function handleRoleAuthenticate(targetRole, email) {
     addLog(`Authenticated as System Administrator (${email}).`);
     showToast('Signed in as Administrator.', 'success');
     closeAuthModal();
-    updateSessionHeader();
-    switchTab('admin');
+    applyActiveTabVisibility('admin');
+    renderAll();
     return;
   }
 
@@ -188,8 +192,8 @@ function handleRoleAuthenticate(targetRole, email) {
     addLog(`Authenticated as Hostel Manager (${email}).`);
     showToast('Signed in as Hostel Manager.', 'success');
     closeAuthModal();
-    updateSessionHeader();
-    switchTab('manager');
+    applyActiveTabVisibility('manager');
+    renderAll();
     return;
   }
 
@@ -206,15 +210,16 @@ function handleRoleAuthenticate(targetRole, email) {
   showToast(`Signed in as ${student.name}.`, 'success');
 
   closeAuthModal();
-  updateSessionHeader();
 
   if (roomToBookAfterLogin) {
+    applyActiveTabVisibility('search');
     renderAll();
     handleBookRoom(roomToBookAfterLogin);
     return;
   }
 
-  switchTab('account');
+  applyActiveTabVisibility('account');
+  renderAll();
 }
 
 function handleSignOut() {
@@ -227,8 +232,8 @@ function handleSignOut() {
   document.getElementById('receiptCardContainer').classList.add('hidden');
   addLog(`${prev} signed out. Returned to Student guest browsing mode.`);
   showToast('Signed out. You can still browse rooms freely; sign in to book or pay.', 'info');
-  updateSessionHeader();
-  switchTab('search');
+  applyActiveTabVisibility('search');
+  renderAll();
 }
 
 function renderSearchTab() {
@@ -603,8 +608,12 @@ function renderAll() {
   updateSessionHeader();
   renderSearchTab();
   renderAccountTab();
-  if (state.authenticatedRole === 'manager' || state.authenticatedRole === 'admin') renderManagerTab();
-  if (state.authenticatedRole === 'admin') renderAdminTab();
+  if (state.authenticatedRole === 'manager') {
+    renderManagerTab();
+  } else if (state.authenticatedRole === 'admin') {
+    if (state.activeTab === 'manager') renderManagerTab();
+    if (state.activeTab === 'admin') renderAdminTab();
+  }
 }
 
 document.getElementById('openStudentAuthBtn').addEventListener('click', () => openAuthModal('student'));
@@ -656,8 +665,8 @@ document.getElementById('resetDemoBtn').addEventListener('click', () => {
   state = structuredClone(INITIAL_STATE);
   document.getElementById('receiptCardContainer').classList.add('hidden');
   showToast('Prototype state reset to default listings and bookings.', 'info');
-  updateSessionHeader();
-  switchTab('search');
+  applyActiveTabVisibility('search');
+  renderAll();
 });
 
 const slider = document.getElementById('filterMaxPriceSlider');
@@ -717,7 +726,7 @@ document.getElementById('studentRegisterForm').addEventListener('submit', (e) =>
   state.activeRole = 'student';
   addLog(`New student account registered: ${name} (${regNo}).`);
   showToast(`Account created and signed in as ${name}.`, 'success');
-  updateSessionHeader();
+  applyActiveTabVisibility('account');
   renderAll();
 });
 
@@ -752,5 +761,5 @@ document.getElementById('managerAddRoomForm').addEventListener('submit', (e) => 
   renderAll();
 });
 
-updateSessionHeader();
-switchTab('search');
+applyActiveTabVisibility('search');
+renderAll();
