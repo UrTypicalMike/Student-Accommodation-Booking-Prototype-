@@ -48,14 +48,16 @@ const getRoom = (id) => state.rooms.find((r) => r.id === id);
 const getStudent = (email) => state.students.find((s) => s.email === email) || null;
 const isStudentSignedIn = () => state.authenticatedRole === 'student' && Boolean(state.currentStudentEmail);
 const isAdmin = () => state.authenticatedRole === 'admin';
+const isAdminReadOnly = () => state.authenticatedRole === 'admin';
 const isCurrentManager = (hostel) =>
   Boolean(hostel && state.authenticatedRole === 'manager' &&
     hostel.managerEmail?.toLowerCase() === state.authenticatedUser?.email?.toLowerCase());
 const canManageHostel = (hostel) => isAdmin() || isCurrentManager(hostel);
 const getManagedHostels = () =>
   isAdmin() ? state.hostels : state.hostels.filter(isCurrentManager);
-const canManageRoom = (room) => canManageHostel(room ? getHostel(room.hostelId) : null);
+const canManageRoom = (room) => !isAdminReadOnly() && canManageHostel(room ? getHostel(room.hostelId) : null);
 const canManageBooking = (booking) => {
+  if (isAdminReadOnly()) return false;
   const room = booking ? getRoom(booking.roomId) : null;
   return canManageRoom(room);
 };
@@ -471,44 +473,70 @@ function openReceipt(bookingId) {
 
 function renderManagerTab() {
   if (!['manager', 'admin'].includes(state.authenticatedRole)) return;
+  const readOnlyAdmin = isAdminReadOnly();
   const managedHostels = getManagedHostels();
+
+  document.getElementById('managerAddRoomPanel').classList.toggle('hidden', readOnlyAdmin);
+  document.getElementById('managerOverviewColumn').className = readOnlyAdmin
+    ? 'lg:col-span-3 space-y-6'
+    : 'lg:col-span-2 space-y-6';
+  document.getElementById('managerBookingsTitle').textContent = readOnlyAdmin
+    ? 'All Student Booking Requests'
+    : 'Incoming Student Booking Requests';
+  document.getElementById('managerBookingsDescription').textContent = readOnlyAdmin
+    ? 'Read-only overview of every booking, student, hostel, room, payment reference, and verification status.'
+    : 'Review student reservations, inspect payment references, and approve or release held rooms.';
+  document.getElementById('managerRoomsTitle').textContent = readOnlyAdmin
+    ? 'All Rooms &amp; Hostel Details'
+    : 'Managed Rooms &amp; Status Controls';
+  document.getElementById('managerRoomsDescription').textContent = readOnlyAdmin
+    ? 'Read-only overview of all rooms and hostels. Administrator console approval controls remain available separately.'
+    : 'Edit listing details, cycle room status, or delete rooms from your hostels.';
+
   const select = document.getElementById('mgrHostelSelect');
   select.innerHTML = managedHostels.length
     ? managedHostels.map((h) => `<option value="${h.id}">${h.name} (${h.location}) ${h.approved ? '• Approved' : '• Pending'}</option>`).join('')
     : '<option value="" selected disabled>No hostels assigned — create a new hostel</option>';
 
-  const managerBookings = state.bookings.filter((b) => canManageBooking(b));
+  const managerBookings = readOnlyAdmin
+    ? state.bookings
+    : state.bookings.filter((b) => canManageBooking(b));
   const reqList = document.getElementById('managerRequestsList');
   if (!managerBookings.length) {
-    reqList.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">No booking requests for your hostels.</div>`;
+    reqList.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">${readOnlyAdmin ? 'No booking requests in the system.' : 'No booking requests for your hostels.'}</div>`;
   } else {
     reqList.innerHTML = managerBookings.map((b) => {
       const room = getRoom(b.roomId);
       const hostel = room ? getHostel(room.hostelId) : null;
-      const student = getStudent(b.studentEmail) || { name: 'Student', regNo: 'N/A' };
+      const student = getStudent(b.studentEmail) || { name: 'Student', regNo: 'N/A', email: b.studentEmail, phone: 'N/A' };
       const isConfirmed = b.status === 'Confirmed';
       const isSubmitted = b.status === 'Payment Submitted';
       return `
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div>
+          <div class="space-y-1">
             <span class="font-mono font-bold text-slate-900">${b.id}</span> •
             <span class="font-semibold text-slate-800">${student.name} (${student.regNo})</span>
+            ${readOnlyAdmin ? `<p class="text-slate-600">Email: ${student.email || b.studentEmail} • Phone: ${student.phone || 'N/A'}</p>` : ''}
             <p class="text-slate-600 font-medium mt-0.5">${hostel?.name || ''} — Room ${room?.roomNumber || ''} (${formatNaira(b.amount)})</p>
-            <p class="text-slate-500">Status: <strong class="${isConfirmed ? 'text-emerald-700' : isSubmitted ? 'text-blue-700' : 'text-amber-700'}">${b.status}</strong> ${b.reference ? `• Ref: ${b.reference}` : ''}</p>
+            <p class="text-slate-500">Status: <strong class="${isConfirmed ? 'text-emerald-700' : isSubmitted ? 'text-blue-700' : 'text-amber-700'}">${b.status}</strong> ${b.reference ? `• Ref: <span class="font-mono">${b.reference}</span>` : '• Ref: Not submitted'}${b.paidAt ? ` • Paid: ${b.paidAt}` : ''}</p>
           </div>
-          <div class="flex gap-2">
-            ${isSubmitted ? `<button type="button" onclick="approveBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition">Approve Payment</button>` : ''}
-            ${!isConfirmed ? `<button type="button" onclick="releaseBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 transition">Release Booking</button>` : ''}
-          </div>
+          ${readOnlyAdmin ? '' : `
+            <div class="flex gap-2">
+              ${isSubmitted ? `<button type="button" onclick="approveBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition">Approve Payment</button>` : ''}
+              ${!isConfirmed ? `<button type="button" onclick="releaseBookingByManager('${b.id}')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 transition">Release Booking</button>` : ''}
+            </div>
+          `}
         </div>
       `;
     }).join('');
   }
 
   const roomList = document.getElementById('managerRoomsList');
-  const managedRooms = state.rooms.filter((room) => canManageRoom(room));
+  const managedRooms = readOnlyAdmin
+    ? state.rooms
+    : state.rooms.filter((room) => canManageRoom(room));
   if (!managedRooms.length) {
-    roomList.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">No room listings assigned to your account yet.</div>`;
+    roomList.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">${readOnlyAdmin ? 'No room listings in the system.' : 'No room listings assigned to your account yet.'}</div>`;
     return;
   }
 
@@ -518,19 +546,27 @@ function renderManagerTab() {
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p class="text-sm font-bold text-slate-900">${hostel?.name || ''} — ${room.roomNumber} <span class="text-xs font-normal text-slate-500">(${room.roomType})</span></p>
-          <p class="text-xs text-slate-600">${hostel?.location || ''} • ${formatNaira(room.rent)} • Status: <strong>${room.status}</strong></p>
+          <p class="text-xs text-slate-600">${hostel?.location || ''} • ${hostel?.address || ''} • Manager: ${hostel?.manager || 'N/A'}</p>
+          <p class="text-xs text-slate-600">${formatNaira(room.rent)} • ${room.amenities.join(', ')}</p>
+          <p class="text-xs text-slate-600">Status: <strong>${room.status}</strong> • Hostel: <strong>${hostel?.approved ? 'Approved' : 'Pending Approval'}</strong></p>
         </div>
-        <div class="flex gap-2">
-          <button type="button" onclick="openEditRoomModal(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">Edit</button>
-          <button type="button" onclick="cycleRoomStatus(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">Cycle Status</button>
-          <button type="button" onclick="deleteRoomListing(${room.id})" class="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition">Delete</button>
-        </div>
+        ${readOnlyAdmin ? '<span class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-500">Read-only</span>' : `
+          <div class="flex gap-2">
+            <button type="button" onclick="openEditRoomModal(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">Edit</button>
+            <button type="button" onclick="cycleRoomStatus(${room.id})" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition">Cycle Status</button>
+            <button type="button" onclick="deleteRoomListing(${room.id})" class="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition">Delete</button>
+          </div>
+        `}
       </div>
     `;
   }).join('');
 }
 
 function approveBookingByManager(bookingId) {
+  if (isAdminReadOnly()) {
+    showToast('Administrators have read-only access to booking requests.', 'error');
+    return;
+  }
   if (!['manager', 'admin'].includes(state.authenticatedRole)) {
     showToast('Only a manager or administrator can verify payments.', 'error');
     return;
@@ -558,6 +594,10 @@ function approveBookingByManager(bookingId) {
 }
 
 function releaseBookingByManager(bookingId) {
+  if (isAdminReadOnly()) {
+    showToast('Administrators have read-only access to booking requests.', 'error');
+    return;
+  }
   if (!['manager', 'admin'].includes(state.authenticatedRole)) {
     showToast('Only a manager or administrator can release bookings.', 'error');
     return;
@@ -578,6 +618,10 @@ function releaseBookingByManager(bookingId) {
 }
 
 function openEditRoomModal(roomId) {
+  if (isAdminReadOnly()) {
+    showToast('Administrators have read-only access to room listings.', 'error');
+    return;
+  }
   const r = getRoom(roomId);
   if (!r) return;
   if (!canManageRoom(r)) {
@@ -597,6 +641,10 @@ function closeEditRoomModal() {
 }
 
 function cycleRoomStatus(roomId) {
+  if (isAdminReadOnly()) {
+    showToast('Administrators have read-only access to room listings.', 'error');
+    return;
+  }
   const room = getRoom(roomId);
   if (!room) return;
   if (!canManageRoom(room)) {
@@ -610,6 +658,10 @@ function cycleRoomStatus(roomId) {
 }
 
 function deleteRoomListing(roomId) {
+  if (isAdminReadOnly()) {
+    showToast('Administrators have read-only access to room listings.', 'error');
+    return;
+  }
   const idx = state.rooms.findIndex((r) => r.id === roomId);
   if (idx === -1) return;
   const r = state.rooms[idx];
@@ -696,6 +748,11 @@ document.getElementById('roleLoginForm').addEventListener('submit', (e) => {
 
 document.getElementById('editRoomForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (isAdminReadOnly()) {
+    showToast('Administrators have read-only access to room listings.', 'error');
+    closeEditRoomModal();
+    return;
+  }
   const roomId = Number(document.getElementById('editRoomId').value);
   const r = getRoom(roomId);
   if (!r) return;
@@ -796,6 +853,10 @@ document.getElementById('mgrCreateNewHostel').addEventListener('change', (e) => 
 
 document.getElementById('managerAddRoomForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (isAdminReadOnly()) {
+    showToast('Administrators cannot add hostels or rooms.', 'error');
+    return;
+  }
   let hostelId = Number(document.getElementById('mgrHostelSelect').value);
   if (document.getElementById('mgrCreateNewHostel').checked) {
     const name = document.getElementById('newHostelName').value.trim() || 'New Student Lodge';
